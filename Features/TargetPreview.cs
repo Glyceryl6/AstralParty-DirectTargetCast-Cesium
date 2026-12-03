@@ -2,17 +2,16 @@ using System;
 using CesiumLoader.SDK.Logging;
 using Core;
 using FairyGUI;
+using FairyGUI.Utils;
 using UI;
 using UnityEngine;
 
 namespace DirectTargetCast.Features {
-    /// <summary>Read-only, local preview of the pending target; never creates a mark message.</summary>
+    /// <summary>Separate instance of the stock mark preview; no chat/mark callbacks.</summary>
     internal sealed class TargetPreview : IDisposable {
-        private GComponent? _hud;
-        private GGraph? _background;
+        private UIExpression_Com_Preview? _hud;
         private GTextField? _label;
         private string? _lastText;
-        private float _lastWidth;
         private bool _fault;
 
         internal void Update(NativeContext native, long targetId, int nameId, UIStringType nameType, int actionId, Vector2? aimPoint = null) {
@@ -20,10 +19,10 @@ namespace DirectTargetCast.Features {
             try {
                 var target = native.Logic?.battle.GetPlayerDataById(targetId);
                 if (target?.player == null) { Hide(); return; }
+                if (!EnsurePreview()) return;
                 string targetName = CharacterHandle.GetCharacterName(target.player.characterConfig.Id, target.characterType);
-                if (target.characterType == CharacterType.Monster) {
-                    targetName += " (" + target.player.Hero.MonsterIndex + ")";
-                } else {
+                if (target.characterType == CharacterType.Monster) targetName += " (" + target.player.Hero.MonsterIndex + ")";
+                else {
                     string nick = target.player.GetNick();
                     if (!string.IsNullOrWhiteSpace(nick)) targetName = nick;
                 }
@@ -38,59 +37,61 @@ namespace DirectTargetCast.Features {
                 if (string.IsNullOrEmpty(text)) text = $"给{red}使用{green}";
                 Show(text, aimPoint);
             } catch (Exception ex) {
-                // UI/translation failure must not disable or change the card/skill operation.
                 _fault = true;
                 try { Dispose(); } catch (Exception) { }
-                SdkLog.Warn("DirectTargetCast", "目标提示暂不可用，不影响快捷施放：" + ex.Message);
+                SdkLog.Warn("DirectTargetCast", "原版目标提示暂不可用，不影响快捷施放：" + ex.Message);
             }
         }
-        // The basic GTextField XML-encodes its input before parsing UBB. Neutralize
-        // literal UBB brackets from player names as well; no markup from a nickname.
-        private static string PlainName(string name) => name.Replace('[', '［').Replace(']', '］')
-            .Replace('\r', ' ').Replace('\n', ' ').Replace('\t', ' ');
-
+        private string PlainName(string name) {
+            string value = name.Replace('[', '［').Replace(']', '］').Replace('\r', ' ').Replace('\n', ' ').Replace('\t', ' ');
+            // This game's basic GTextField XML-encodes input before UBB; GRichTextField doesn't.
+            // Escape untrusted nicknames exactly once for whichever class the package uses.
+            return _label is GRichTextField ? XMLUtils.EncodeString(value) : value;
+        }
+        private bool EnsurePreview() {
+            var root = GRoot.inst;
+            if (root == null || root.width < 48f || root.height < 48f) { Hide(); return false; }
+            if (_hud != null && !_hud.isDisposed && _hud.parent == root && _label != null && !_label.isDisposed) return true;
+            Dispose();
+            var stock = (UIManager.inst.expression?.contentPane as UIExpressionWindow)?.com_ChatMenu?.com_Preview;
+            if (stock == null || stock.isDisposed) return false; // Expression package not loaded yet.
+            _hud = UIExpression_Com_Preview.CreateInstance();
+            if (_hud == null || _hud.txt_Tip == null) throw new InvalidOperationException("缺少 Expression_Com_Preview 的 txt_Tip");
+            _hud.name = "DirectTargetCastTargetPreview";
+            _hud.touchable = false; _hud.opaque = false; _hud.sortingOrder = 3100;
+            _label = _hud.txt_Tip;
+            // Exactly the same package text object, background, layout, font and relations as stock.
+            // Explicitly enable UBB, which BattlePlayerMarkMessage also uses in the game.
+            _label.UBBEnabled = true;
+            _hud.visible = false;
+            root.AddChild(_hud);
+            return true;
+        }
         private void Show(string text, Vector2? aimPoint) {
             var root = GRoot.inst;
-            if (root == null || root.width < 48f || root.height < 48f) { Hide(); return; }
-            if (_hud == null || _hud.isDisposed || _hud.parent != root) {
-                Dispose();
-                _hud = new GComponent { name = "DirectTargetCastTargetPreview", touchable = false, opaque = false, sortingOrder = 3100 };
-                _background = new GGraph { touchable = false };
-                _label = new GTextField { touchable = false, UBBEnabled = true };
-                // Borrow the native marking preview's font and text size when loaded.
-                var stock = (UIManager.inst.expression?.contentPane as UIExpressionWindow)?.com_ChatMenu?.com_Preview?.txt_Tip;
-                var format = new TextFormat();
-                if (stock != null && !stock.isDisposed) format.CopyFrom(stock.textFormat);
-                else { format.font = UIConfig.defaultFont; format.size = 20; }
-                format.size = Math.Max(16, format.size);
-                format.color = Color.white; format.gradientColor = null; format.bold = true;
-                format.align = AlignType.Center;
-                _label.textFormat = format;
-                _label.stroke = 1f; _label.strokeColor = new Color(0f, 0f, 0f, .9f);
-                _hud.AddChild(_background); _hud.AddChild(_label);
-                root.AddChild(_hud);
+            if (_lastText != text) {
+                _label!.text = text;
+                _lastText = text;
             }
-            float maxWidth = Mathf.Max(24f, Mathf.Min(root.width - 36f, 680f));
-            if (_lastText != text || Math.Abs(maxWidth - _lastWidth) > .1f) {
-                _label!.SetTextAdaptiveMaxWidth(text, maxWidth);
-                _label.SetXY(10f, 6f, true);
-                float width = _label.width + 20f, height = _label.height + 12f;
-                _hud!.SetSize(width, height);
-                _background!.DrawRect(width, height, 1, new Color(.58f, .61f, .65f, .8f), new Color(.10f, .12f, .15f, .94f));
-                _lastText = text; _lastWidth = maxWidth;
-            }
+            // Preserve package geometry, including the rounded frame. Only scale the whole
+            // component down if the available screen is smaller than its native size.
+            float scale = Mathf.Min(1f, Mathf.Min((root.width - 8f) / Mathf.Max(1f, _hud!.width),
+                (root.height - 8f) / Mathf.Max(1f, _hud.height)));
+            _hud.SetScale(scale, scale);
+            float width = _hud.width * scale, height = _hud.height * scale;
             var cursor = root.GlobalToLocal(aimPoint ?? Stage.inst.touchPosition);
-            // Above the current hover/aim cursor, clamped to the actual scaled UI.
-            float x = Mathf.Clamp(cursor.x - _hud!.width * .5f, 4f, Mathf.Max(4f, root.width - _hud.width - 4f));
-            float y = cursor.y - _hud.height - 30f;
-            if (y < 4f) y = cursor.y + 30f;
-            y = Mathf.Clamp(y, 4f, Mathf.Max(4f, root.height - _hud.height - 4f));
-            _hud.SetXY(x, y, true); _hud.visible = true;
+            float x = Mathf.Clamp(cursor.x - width * .5f, 4f, Mathf.Max(4f, root.width - width - 4f));
+            float y = cursor.y - height - 28f;
+            if (y < 4f) y = cursor.y + 28f;
+            y = Mathf.Clamp(y, 4f, Mathf.Max(4f, root.height - height - 4f));
+            var currentTopLeft = root.GlobalToLocal(_hud.LocalToGlobal(Vector2.zero));
+            _hud.SetXY(_hud.x + x - currentTopLeft.x, _hud.y + y - currentTopLeft.y);
+            _hud.visible = true;
         }
         internal void Hide() { if (_hud != null && !_hud.isDisposed) _hud.visible = false; }
         public void Dispose() {
             var hud = _hud;
-            _hud = null; _background = null; _label = null; _lastText = null; _lastWidth = 0;
+            _hud = null; _label = null; _lastText = null;
             if (hud != null && !hud.isDisposed) { hud.RemoveFromParent(); hud.Dispose(); }
         }
     }
