@@ -94,8 +94,8 @@ namespace DirectTargetCast.Features {
             }
             bool newIcon = _iconKind != kind || _icon!.texture != texture;
             if (newIcon) { _icon!.texture = texture; _iconShadow!.texture = texture; _iconKind = kind; }
-            var moveRect = view.GlobalToLocal(view.btn_Move.LocalToGlobal(new Rect(0, 0, view.btn_Move.width, view.btn_Move.height)));
-            var skillRect = view.GlobalToLocal(origin.LocalToGlobal(new Rect(0, 0, origin.width, origin.height)));
+            var moveRect = Targeting.BoundsIn(view.btn_Move, view);
+            var skillRect = Targeting.BoundsIn(origin, view);
             float size = Mathf.Min(Mathf.Min(moveRect.width, moveRect.height) * .72f, skillRect.height * .90f);
             if (size < 16f) { _skillButton.visible = false; return false; }
             var buttonPos = new Vector2(skillRect.xMin - size - 8f, skillRect.center.y - size * .5f);

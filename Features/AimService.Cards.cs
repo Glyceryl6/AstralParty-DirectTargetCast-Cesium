@@ -107,10 +107,10 @@ namespace DirectTargetCast.Features {
             foreach (var card in _native.Cards!) {
                 if (card.isDisposed || card.IsRelease || !card.onStage || !card.visible || !card.com_Card.visible) continue;
                 var art = card.com_Card;
-                Include(art.LocalToGlobal(Vector2.zero), ref left, ref top, ref right, ref bottom);
-                Include(art.LocalToGlobal(new Vector2(art.width, 0)), ref left, ref top, ref right, ref bottom);
-                Include(art.LocalToGlobal(new Vector2(0, art.height)), ref left, ref top, ref right, ref bottom);
-                Include(art.LocalToGlobal(new Vector2(art.width, art.height)), ref left, ref top, ref right, ref bottom);
+                Include(Targeting.ScreenPoint(art, 0, 0), ref left, ref top, ref right, ref bottom);
+                Include(Targeting.ScreenPoint(art, art.width, 0), ref left, ref top, ref right, ref bottom);
+                Include(Targeting.ScreenPoint(art, 0, art.height), ref left, ref top, ref right, ref bottom);
+                Include(Targeting.ScreenPoint(art, art.width, art.height), ref left, ref top, ref right, ref bottom);
             }
             float pad = root.height * .015f;
             if (float.IsInfinity(left) || right < root.xMin || left > root.xMax || bottom < root.yMin || top > root.yMax) {

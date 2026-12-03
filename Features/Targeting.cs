@@ -20,8 +20,29 @@ namespace DirectTargetCast.Features {
             if (obj == null || obj.isDisposed || !obj.onStage) return false;
             for (GObject? node = obj; node != null; node = node.parent)
                 if (!node.visible || node.displayObject == null || !node.displayObject.visible) return false;
-            var p = obj.GlobalToLocal(screen);
+            var p = ToLocal(obj, screen);
             return p.x >= 0 && p.y >= 0 && p.x <= obj.width && p.y <= obj.height;
+        }
+        // FairyGUI LocalToGlobal/GlobalToLocal use the pivot as origin when pivotAsAnchor is true.
+        // Convert actual top-left based coordinates for a visual corner or hit rectangle instead.
+        internal static Vector2 ScreenPoint(GObject obj, float x, float y) {
+            if (obj.pivotAsAnchor) { x -= obj.width * obj.pivotX; y -= obj.height * obj.pivotY; }
+            return obj.LocalToGlobal(new Vector2(x, y));
+        }
+        internal static Vector2 ToLocal(GObject obj, Vector2 screen) {
+            var p = obj.GlobalToLocal(screen);
+            if (obj.pivotAsAnchor) { p.x += obj.width * obj.pivotX; p.y += obj.height * obj.pivotY; }
+            return p;
+        }
+        internal static Rect BoundsIn(GObject obj, GObject parent) {
+            var a = ToLocal(parent, ScreenPoint(obj, 0, 0));
+            var b = ToLocal(parent, ScreenPoint(obj, obj.width, 0));
+            var c = ToLocal(parent, ScreenPoint(obj, 0, obj.height));
+            var d = ToLocal(parent, ScreenPoint(obj, obj.width, obj.height));
+            return Rect.MinMaxRect(Mathf.Min(Mathf.Min(a.x, b.x), Mathf.Min(c.x, d.x)),
+                Mathf.Min(Mathf.Min(a.y, b.y), Mathf.Min(c.y, d.y)),
+                Mathf.Max(Mathf.Max(a.x, b.x), Mathf.Max(c.x, d.x)),
+                Mathf.Max(Mathf.Max(a.y, b.y), Mathf.Max(c.y, d.y)));
         }
         private static bool OnScreen(Vector2 point) => !float.IsNaN(point.x) && !float.IsNaN(point.y) &&
             point.x >= 0 && point.y >= 0 && point.x < Screen.width && point.y < Screen.height;
@@ -50,10 +71,10 @@ namespace DirectTargetCast.Features {
         internal long DetectCard(NativeContext native, TargetKind kind, RepeatedField<long> allowed,
             UIHandCard_Button_Card card, bool show, out Vector2 point) {
             var art = card.com_Card;
-            _corners[0] = art.LocalToGlobal(Vector2.zero);
-            _corners[1] = art.LocalToGlobal(new Vector2(art.width, 0f));
-            _corners[2] = art.LocalToGlobal(new Vector2(0f, art.height));
-            _corners[3] = art.LocalToGlobal(new Vector2(art.width, art.height));
+            _corners[0] = ScreenPoint(art, 0, 0);
+            _corners[1] = ScreenPoint(art, art.width, 0);
+            _corners[2] = ScreenPoint(art, 0, art.height);
+            _corners[3] = ScreenPoint(art, art.width, art.height);
             Vector2 cursor = Stage.inst.touchPosition;
             point = cursor;
             long bestId = 0;

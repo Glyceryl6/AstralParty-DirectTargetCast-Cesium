@@ -84,7 +84,7 @@ namespace DirectTargetCast.Features {
             float y = cursor.y - height - 28f;
             if (y < 4f) y = cursor.y + 28f;
             y = Mathf.Clamp(y, 4f, Mathf.Max(4f, root.height - height - 4f));
-            var currentTopLeft = root.GlobalToLocal(_hud.LocalToGlobal(Vector2.zero));
+            var currentTopLeft = root.GlobalToLocal(Targeting.ScreenPoint(_hud, 0, 0));
             _hud.SetXY(_hud.x + x - currentTopLeft.x, _hud.y + y - currentTopLeft.y);
             _hud.visible = true;
         }

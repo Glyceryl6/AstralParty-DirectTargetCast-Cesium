@@ -20,7 +20,7 @@ namespace DirectTargetCast.Features {
             try {
                 var win = UIManager.inst.expression?.contentPane as UIExpressionWindow;
                 if (win == null || win.isDisposed || !win.onStage) { Hide(); return; }
-                _from = win.GlobalToLocal(button.LocalToGlobal(new Vector2(button.width * .5f, button.height * .5f)));
+                _from = win.GlobalToLocal(Targeting.ScreenPoint(button, button.width * .5f, button.height * .5f));
                 _to = win.GlobalToLocal(Stage.inst.touchPosition);
                 if (!ReferenceEquals(win, _window) || _graph == null || _graph.isDisposed) {
                     Dispose();
