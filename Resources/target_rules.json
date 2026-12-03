@@ -1,223 +1,243 @@
 {
-	"schemaVersion": 1,
-	"cards": {
-		"20001": {
-			"target": "player",
-			"countParam": 1
-		},
-		"20007": {
-			"target": "player",
-			"countParam": 0
-		},
-		"20008": {
-			"target": "player",
-			"countParam": 1
-		},
-		"20012": {
-			"target": "player",
-			"countParam": 1
-		},
-		"20013": {
-			"target": "player",
-			"countParam": 1
-		},
-		"20019": {
-			"target": "player",
-			"countParam": 1
-		},
-		"20022": {
-			"target": "player",
-			"countParam": -1
-		},
-		"20025": {
-			"target": "player",
-			"countParam": -1
-		},
-		"20027": {
-			"target": "player",
-			"countParam": -1
-		},
-		"20028": {
-			"target": "player",
-			"countParam": 1
-		},
-		"20029": {
-			"target": "monster",
-			"countParam": 1
-		},
-		"20030": {
-			"target": "player",
-			"countParam": 1
-		},
-		"20031": {
-			"target": "monster",
-			"countParam": 1
-		},
-		"21001": {
-			"target": "monster",
-			"countParam": 1
-		},
-		"21002": {
-			"target": "player",
-			"countParam": -1
-		},
-		"21003": {
-			"target": "player",
-			"countParam": -1
-		},
-		"21006": {
-			"target": "player",
-			"countParam": -1
-		},
-		"21007": {
-			"target": "monster",
-			"countParam": -1
-		},
-		"21008": {
-			"target": "player",
-			"countParam": -1
-		},
-		"21009": {
-			"target": "monster",
-			"countParam": 1
-		},
-		"21010": {
-			"target": "player",
-			"countParam": -1
-		},
-		"21012": {
-			"target": "monster",
-			"countParam": 1
-		},
-		"21013": {
-			"target": "monster",
-			"countParam": 1
-		},
-		"21014": {
-			"target": "player",
-			"countParam": -1
-		},
-		"21015": {
-			"target": "player",
-			"countParam": -1
-		},
-		"21016": {
-			"target": "player",
-			"countParam": -1
-		},
-		"21021": {
-			"target": "monster",
-			"countParam": -1
-		},
-		"21024": {
-			"target": "player",
-			"countParam": -1
-		},
-		"21025": {
-			"target": "player",
-			"countParam": -1
-		}
-	},
-	"skills": {
-		"10701": {
-			"target": "player",
-			"countParam": 1
-		},
-		"10702": {
-			"target": "player",
-			"countParam": -1
-		},
-		"10703": {
-			"target": "player",
-			"countParam": -1
-		},
-		"10901": {
-			"target": "player",
-			"countParam": 1
-		},
-		"10902": {
-			"target": "monster",
-			"countParam": 1
-		},
-		"10903": {
-			"target": "monster",
-			"countParam": 1
-		},
-		"11201": {
-			"target": "player",
-			"countParam": 1
-		},
-		"11202": {
-			"target": "player",
-			"countParam": 1
-		},
-		"11203": {
-			"target": "player",
-			"countParam": 0
-		},
-		"11401": {
-			"target": "player",
-			"countParam": 0
-		},
-		"11402": {
-			"target": "monster",
-			"countParam": 0
-		},
-		"11403": {
-			"target": "monster",
-			"countParam": 0
-		},
-		"11501": {
-			"target": "player",
-			"countParam": 1
-		},
-		"11502": {
-			"target": "monster",
-			"countParam": 1
-		},
-		"11503": {
-			"target": "monster",
-			"countParam": 1
-		},
-		"12001": {
-			"target": "player",
-			"countParam": -1
-		},
-		"12002": {
-			"target": "monster",
-			"countParam": -1
-		},
-		"12302": {
-			"target": "player",
-			"countParam": -1
-		},
-		"12401": {
-			"target": "player",
-			"countParam": -1
-		},
-		"12402": {
-			"target": "player",
-			"countParam": -1
-		},
-		"12501": {
-			"target": "player",
-			"countParam": -1
-		},
-		"12502": {
-			"target": "monster",
-			"countParam": -1
-		},
-		"12702": {
-			"target": "monster",
-			"countParam": -1
-		},
-		"30402": {
-			"target": "player",
-			"countParam": -1
-		},
-		"30802": {
-			"target": "player",
-			"countParam": -1
-		}
-	}
+  "schemaVersion": 1,
+  "cards": {
+    "20001": {
+      "target": "player",
+      "countParam": 1
+    },
+    "20007": {
+      "target": "player",
+      "countParam": 0
+    },
+    "20008": {
+      "target": "player",
+      "countParam": 1
+    },
+    "20012": {
+      "target": "player",
+      "countParam": 1
+    },
+    "20013": {
+      "target": "player",
+      "countParam": 1
+    },
+    "20019": {
+      "target": "player",
+      "countParam": 1
+    },
+    "20022": {
+      "target": "player",
+      "countParam": -1
+    },
+    "20025": {
+      "target": "player",
+      "countParam": -1
+    },
+    "20027": {
+      "target": "player",
+      "countParam": -1
+    },
+    "20028": {
+      "target": "player",
+      "countParam": 1
+    },
+    "20029": {
+      "target": "monster",
+      "countParam": 1
+    },
+    "20030": {
+      "target": "player",
+      "countParam": 1
+    },
+    "20031": {
+      "target": "monster",
+      "countParam": 1
+    },
+    "21001": {
+      "target": "monster",
+      "countParam": 1
+    },
+    "21002": {
+      "target": "player",
+      "countParam": -1
+    },
+    "21003": {
+      "target": "player",
+      "countParam": -1
+    },
+    "21006": {
+      "target": "player",
+      "countParam": -1
+    },
+    "21007": {
+      "target": "monster",
+      "countParam": -1
+    },
+    "21008": {
+      "target": "player",
+      "countParam": -1
+    },
+    "21009": {
+      "target": "monster",
+      "countParam": 1
+    },
+    "21010": {
+      "target": "player",
+      "countParam": -1
+    },
+    "21012": {
+      "target": "monster",
+      "countParam": 1
+    },
+    "21013": {
+      "target": "monster",
+      "countParam": 1
+    },
+    "21014": {
+      "target": "player",
+      "countParam": -1
+    },
+    "21015": {
+      "target": "player",
+      "countParam": -1
+    },
+    "21016": {
+      "target": "player",
+      "countParam": -1
+    },
+    "21018": {
+      "target": "monster",
+      "countParam": -1
+    },
+    "21019": {
+      "target": "monster",
+      "countParam": -1
+    },
+    "21021": {
+      "target": "monster",
+      "countParam": -1
+    },
+    "21024": {
+      "target": "player",
+      "countParam": -1
+    },
+    "21025": {
+      "target": "player",
+      "countParam": -1
+    }
+  },
+  "skills": {
+    "10701": {
+      "target": "player",
+      "countParam": 1
+    },
+    "10702": {
+      "target": "player",
+      "countParam": -1
+    },
+    "10703": {
+      "target": "player",
+      "countParam": -1
+    },
+    "10901": {
+      "target": "player",
+      "countParam": 1
+    },
+    "10902": {
+      "target": "monster",
+      "countParam": 1
+    },
+    "10903": {
+      "target": "monster",
+      "countParam": 1
+    },
+    "11201": {
+      "target": "player",
+      "countParam": 1
+    },
+    "11202": {
+      "target": "player",
+      "countParam": 1
+    },
+    "11203": {
+      "target": "player",
+      "countParam": 0
+    },
+    "11401": {
+      "target": "player",
+      "countParam": 0
+    },
+    "11402": {
+      "target": "monster",
+      "countParam": 0
+    },
+    "11403": {
+      "target": "monster",
+      "countParam": 0
+    },
+    "11501": {
+      "target": "player",
+      "countParam": 1
+    },
+    "11502": {
+      "target": "monster",
+      "countParam": 1
+    },
+    "11503": {
+      "target": "monster",
+      "countParam": 1
+    },
+    "12001": {
+      "target": "player",
+      "countParam": -1
+    },
+    "12002": {
+      "target": "monster",
+      "countParam": -1
+    },
+    "12302": {
+      "target": "player",
+      "countParam": -1
+    },
+    "12401": {
+      "target": "player",
+      "countParam": -1
+    },
+    "12402": {
+      "target": "player",
+      "countParam": -1
+    },
+    "12501": {
+      "target": "player",
+      "countParam": -1
+    },
+    "12502": {
+      "target": "monster",
+      "countParam": -1
+    },
+    "12701": {
+      "target": "enemy",
+      "countParam": -1
+    },
+    "12702": {
+      "target": "monster",
+      "countParam": -1
+    },
+    "30402": {
+      "target": "player",
+      "countParam": -1
+    },
+    "30701": {
+      "target": "enemy",
+      "countParam": -1
+    },
+    "30702": {
+      "target": "enemy",
+      "countParam": -1
+    },
+    "30802": {
+      "target": "player",
+      "countParam": -1
+    }
+  }
 }

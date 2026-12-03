@@ -88,7 +88,7 @@ namespace DirectTargetCast.Features {
                 row = RowAt(native, screen);
                 if (row != null) blocked = true;
             }
-            if (row != null && kind == TargetKind.Player) id = row.PlayerData?.player?.Id ?? 0L;
+            if (row != null && kind != TargetKind.Monster) id = row.PlayerData?.player?.Id ?? 0L;
             if (!blocked && id == 0 && BattleSceneController.inst?.mainCamera != null) {
                 // Stage uses a top-left origin, Unity camera uses a bottom-left origin.
                 // Use the exact same aim point as the list, not Input.mousePosition for cards.
@@ -100,7 +100,9 @@ namespace DirectTargetCast.Features {
             }
             var target = id != 0 ? native.Logic?.battle.GetPlayerDataById(id) : null;
             bool valid = target?.player != null && allowed.Contains(id) &&
-                (kind == TargetKind.Player ? target.characterType == CharacterType.Hero : target.characterType == CharacterType.Monster);
+                (kind == TargetKind.Player ? target.characterType == CharacterType.Hero :
+                 kind == TargetKind.Monster ? target.characterType == CharacterType.Monster :
+                 target.characterType == CharacterType.Hero || target.characterType == CharacterType.Monster);
             if (row != null && (!Contains(row, screen) || !ReferenceEquals(row.PlayerData, target))) valid = false;
             if (actor != null && (target?.CharacterInst == null || target.CharacterInst.characterAnimator != actor)) valid = false;
             if (!valid) { id = 0; row = null; actor = null; }

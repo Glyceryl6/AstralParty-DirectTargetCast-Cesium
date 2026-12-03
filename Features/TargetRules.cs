@@ -4,7 +4,7 @@ using CesiumLoader.SDK.Configuration;
 using Google.Protobuf.Collections;
 
 namespace DirectTargetCast.Features {
-    internal enum TargetKind { Player, Monster }
+    internal enum TargetKind { Player, Monster, Enemy }
 
     internal sealed class TargetRule {
         internal TargetKind Kind;
@@ -31,11 +31,11 @@ namespace DirectTargetCast.Features {
             foreach (var pair in entries) {
                 if (!int.TryParse(pair.Key, out int id) || id <= 0 ||
                     !(pair.Value is Dictionary<string, object> entry) || !entry.TryGetValue("target", out var t) ||
-                    !(t is string type) || (type != "player" && type != "monster") ||
+                    !(t is string type) || (type != "player" && type != "monster" && (type != "enemy" || key != "skills")) ||
                     !entry.TryGetValue("countParam", out var c) || !(c is double count) ||
                     count < -1 || count > int.MaxValue || count != Math.Floor(count))
                     throw new FormatException("target_rules.json: " + key + "/" + pair.Key);
-                result.Add(id, new TargetRule { Kind = type == "player" ? TargetKind.Player : TargetKind.Monster, CountParam = (int)count });
+                result.Add(id, new TargetRule { Kind = type == "player" ? TargetKind.Player : type == "enemy" ? TargetKind.Enemy : TargetKind.Monster, CountParam = (int)count });
             }
         }
     }

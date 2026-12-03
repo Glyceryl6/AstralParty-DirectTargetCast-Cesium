@@ -87,7 +87,12 @@ namespace DirectTargetCast.Features {
             Type type = skill.GetType();
             if (!_skillMethods.TryGetValue(type, out var method)) {
                 // Only a verified target-selection method; never invoke SkillReleaseAction here.
-                method = type.GetMethod("GetTargetPlayers", PrivateInstance | BindingFlags.Public, null, Type.EmptyTypes, null);
+                // Temporary skills 30701/30702 inherit a private selector from Skill_307.
+                // Find the closest declaration, including private methods on the base class.
+                for (Type? owner = type; owner != null && typeof(Skill).IsAssignableFrom(owner); owner = owner.BaseType) {
+                    method = owner.GetMethod("GetTargetPlayers", PrivateInstance | BindingFlags.Public | BindingFlags.DeclaredOnly, null, Type.EmptyTypes, null);
+                    if (method != null) break;
+                }
                 _skillMethods.Add(type, method);
             }
             return method?.Invoke(skill, null) as RepeatedField<long>;
