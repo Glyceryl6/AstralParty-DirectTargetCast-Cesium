@@ -11,8 +11,11 @@ using UnityEngine;
 namespace DirectTargetCast.Features {
     internal sealed partial class AimService {
         private GButton? _skillButton;
-        private GImage? _icon;
-        private GGraph? _line;
+        private GImage? _icon, _iconShadow;
+        private GComponent? _buttonFace;
+        private GGraph? _buttonFill;
+        private readonly SkillAimLine _line = new();
+        private float _buttonSize, _faceScale = 1f;
         private TargetKind? _iconKind;
         private Skill? _aimSkill;
         private long _skillSn;
@@ -20,7 +23,6 @@ namespace DirectTargetCast.Features {
         private bool _stageBound;
         private bool _lastHeld;
         private int _lastShortcutFrame = -1;
-        private bool _fallbackButton;
 
         private bool GetSkill(out Skill? skill, out TargetRule? rule) {
             skill = _native.Self?.CharacterInst?.skill; rule = null;
@@ -39,6 +41,7 @@ namespace DirectTargetCast.Features {
             if (!EnsureSkillButton(rule!.Kind)) { ClearSkillAim(); return; }
             bool ready = SkillReady(skill!);
             _skillButton!.touchable = ready; _skillButton.grayed = !ready;
+            AnimateSkillButton(ready);
             if (_aimSkill != null && (!ready || !ReferenceEquals(skill, _aimSkill) || _native.Sn != _skillSn ||
                 InputService.IsKeyDown(KeyCode.Escape) || InputService.IsMouseButtonPressed(1))) ClearSkillAim();
             bool held = InputService.IsMouseButtonHeld(0);
@@ -69,47 +72,72 @@ namespace DirectTargetCast.Features {
             var texture = (kind == TargetKind.Player ? menu.image_HP : menu.image_Attack)?.texture;
             if (texture == null) { RemoveSkillButton(); return false; }
             if (_skillButton == null || _skillButton.isDisposed) {
-                var raw = string.IsNullOrEmpty(view.btn_Move.resourceURL) ? null : UIPackage.CreateObjectFromURL(view.btn_Move.resourceURL);
-                _skillButton = raw as GButton;
-                if (_skillButton == null) { raw?.Dispose(); _skillButton = new GButton { opaque = true }; _fallbackButton = true; }
-                else _fallbackButton = false;
-                _skillButton.name = "DirectTargetCastSkillAim";
-                _skillButton.title = ""; _skillButton.icon = "";
-                if (_fallbackButton) {
-                    var bg = new GGraph { name = "DirectTargetCastCircle", touchable = false };
-                    _skillButton.AddChild(bg);
-                }
-                _icon = new GImage { touchable = false, color = new Color(.13f, .15f, .18f, 1f) };
-                _skillButton.AddChild(_icon);
+                // The Move resource contains its own painted label. Do not clone it or resize
+                // its internal texture. Give the aim button a separate, label-free circular face.
+                _skillButton = new GButton { name = "DirectTargetCastSkillAim", opaque = true };
+                _buttonFace = new GComponent { touchable = false, opaque = false };
+                _buttonFace.SetPivot(.5f, .5f, true);
+                _skillButton.AddChild(_buttonFace);
+                _buttonFace.AddChild(new GGraph { name = "Rim", touchable = false });
+                _buttonFace.AddChild(new GGraph { name = "Ring", touchable = false });
+                _buttonFill = new GGraph { touchable = false };
+                _buttonFace.AddChild(_buttonFill);
+                _iconShadow = new GImage { touchable = false, color = new Color(.11f, .09f, .08f, 1f) };
+                _icon = new GImage { touchable = false, color = new Color(.30f, .26f, .21f, 1f) };
+                _buttonFace.AddChild(_iconShadow);
+                _buttonFace.AddChild(_icon);
                 view.AddChild(_skillButton);
                 _skillButton.onTouchBegin.AddCapture(OnSkillButtonDown);
-                // Capture the release before native click actions, then cancel that click.
                 Stage.inst.onTouchEnd.AddCapture(OnSkillTouchEnd);
                 _stageBound = true;
-                _iconKind = null;
+                _iconKind = null; _buttonSize = 0f; _faceScale = 1f;
             }
-            if (_iconKind != kind || _icon!.texture != texture) { _icon!.texture = texture; _iconKind = kind; }
-            float size = Mathf.Min(Mathf.Min(view.btn_Move.width, view.btn_Move.height), origin.height);
-            if (size < 16f) { _skillButton.visible = false; return false; }
-            var skillLeft = view.GlobalToLocal(origin.LocalToGlobal(Vector2.zero));
-            var skillBottom = view.GlobalToLocal(origin.LocalToGlobal(new Vector2(0, origin.height)));
-            var buttonPos = new Vector2(skillLeft.x - size - 8f, (skillLeft.y + skillBottom.y - size) * .5f);
-            // Do not cover the movement button. If there is no room, leave the stock layout intact.
+            bool newIcon = _iconKind != kind || _icon!.texture != texture;
+            if (newIcon) { _icon!.texture = texture; _iconShadow!.texture = texture; _iconKind = kind; }
             var moveRect = view.GlobalToLocal(view.btn_Move.LocalToGlobal(new Rect(0, 0, view.btn_Move.width, view.btn_Move.height)));
+            var skillRect = view.GlobalToLocal(origin.LocalToGlobal(new Rect(0, 0, origin.width, origin.height)));
+            float size = Mathf.Min(Mathf.Min(moveRect.width, moveRect.height) * .72f, skillRect.height * .90f);
+            if (size < 16f) { _skillButton.visible = false; return false; }
+            var buttonPos = new Vector2(skillRect.xMin - size - 8f, skillRect.center.y - size * .5f);
             var newRect = new Rect(buttonPos.x, buttonPos.y, size, size);
             if (newRect.Overlaps(moveRect)) {
-                // If Move already occupies that slot, put aim immediately to its left instead.
                 buttonPos.x = Mathf.Min(buttonPos.x, moveRect.xMin - size - 8f);
                 newRect.x = buttonPos.x;
             }
             if (buttonPos.x < 0 || newRect.Overlaps(moveRect)) { _skillButton.visible = false; return false; }
-            _skillButton.SetSize(size, size);
             _skillButton.SetXY(buttonPos.x, buttonPos.y, true);
-            if (_fallbackButton && _skillButton.GetChild("DirectTargetCastCircle") is GGraph bgGraph)
-                bgGraph.DrawEllipse(size, size, new Color(.86f, .84f, .78f, 1f));
-            _icon!.SetSize(size * .58f, size * .58f); _icon.SetXY(size * .21f, size * .21f);
+            if (newIcon || !Mathf.Approximately(_buttonSize, size)) {
+                _buttonSize = size;
+                _skillButton.SetSize(size, size);
+                _buttonFace!.SetSize(size, size);
+                _buttonFace.SetXY(size * .5f, size * .5f);
+                ((GGraph)_buttonFace.GetChild("Rim")).DrawEllipse(size, size, new Color(.35f, .28f, .20f, 1f));
+                var ring = (GGraph)_buttonFace.GetChild("Ring");
+                ring.DrawEllipse(size * .94f, size * .94f, new Color(.78f, .65f, .44f, 1f));
+                ring.SetXY(size * .03f, size * .03f);
+                _buttonFill!.DrawEllipse(size * .84f, size * .84f, new Color(.94f, .87f, .72f, 1f));
+                _buttonFill.SetXY(size * .08f, size * .08f);
+                // Preserve the original HUD icon's aspect ratio; a second dark layer improves contrast.
+                float w = size * .54f, h = w;
+                if (texture.width > texture.height) h *= (float)texture.height / texture.width;
+                else if (texture.height > 0) w *= (float)texture.width / texture.height;
+                _icon!.SetSize(w, h); _icon.SetXY((size - w) * .5f, (size - h) * .5f);
+                _iconShadow!.SetSize(w + 2f, h + 2f); _iconShadow.SetXY((size - w) * .5f - 1f, (size - h) * .5f - 1f);
+            }
             _skillButton.visible = true;
             return true;
+        }
+        private void AnimateSkillButton(bool ready) {
+            if (_buttonFace == null || _buttonFill == null || _skillButton == null) return;
+            bool hover = ready && Targeting.Contains(_skillButton, Stage.inst.touchPosition);
+            bool pressed = ready && _buttonPress && InputService.IsMouseButtonHeld(0);
+            float targetScale = pressed ? .90f : hover ? 1.06f : 1f;
+            float t = Mathf.Clamp01(Time.unscaledDeltaTime * 18f);
+            _faceScale = Mathf.Lerp(_faceScale, targetScale, t);
+            _buttonFace.SetScale(_faceScale, _faceScale);
+            var face = pressed || _aimSkill != null ? new Color(.82f, .70f, .47f, 1f) :
+                hover ? new Color(1f, .95f, .81f, 1f) : new Color(.94f, .87f, .72f, 1f);
+            _buttonFill.color = Color.Lerp(_buttonFill.color, face, t);
         }
         private void OnSkillButtonDown(EventContext e) {
             if (!_skillsEnabled || _skillFault || _disposed || e.inputEvent == null || e.inputEvent.button != 0) return;
@@ -182,24 +210,12 @@ namespace DirectTargetCast.Features {
             } finally { ClearSkillAim(); }
         }
         private void UpdateLine() {
-            if (_aimSkill == null || _skillButton == null || _skillButton.isDisposed) return;
-            var root = GRoot.inst;
-            if (_line == null || _line.isDisposed) {
-                _line = new GGraph { name = "DirectTargetCastAimLine", touchable = false, sortingOrder = 3000 };
-                root.AddChild(_line);
-            }
-            var a = root.GlobalToLocal(_skillButton.LocalToGlobal(new Vector2(_skillButton.width * .5f, _skillButton.height * .5f)));
-            var b = root.GlobalToLocal(Stage.inst.touchPosition);
-            var delta = b - a;
-            _line.DrawRect(Mathf.Max(1f, delta.magnitude), 4f, 0, Color.clear, new Color(1f, .82f, .48f, .92f));
-            _line.SetPivot(0f, .5f, true); _line.SetXY(a.x, a.y);
-            _line.rotation = Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg;
-            _line.visible = true;
+            if (_aimSkill != null && _skillButton != null && !_skillButton.isDisposed) _line.Update(_skillButton);
         }
         private void ClearSkillAim() {
             if (_aimSkill != null) { _targeting.Clear(); _preview.Hide(); }
             _aimSkill = null; _skillSn = 0; _mouseStarted = false; _buttonPress = false;
-            if (_line != null && !_line.isDisposed) _line.visible = false;
+            _line.Hide();
         }
         private void RemoveSkillButton() {
             ClearSkillAim();
@@ -208,9 +224,8 @@ namespace DirectTargetCast.Features {
                 _skillButton.onTouchBegin.RemoveCapture(OnSkillButtonDown);
                 _skillButton.Dispose();
             }
-            _skillButton = null; _icon = null; _iconKind = null;
-            if (_line != null && !_line.isDisposed) _line.Dispose();
-            _line = null;
+            _skillButton = null; _icon = null; _iconShadow = null; _buttonFace = null; _buttonFill = null; _iconKind = null;
+            _line.Dispose();
         }
     }
 }
