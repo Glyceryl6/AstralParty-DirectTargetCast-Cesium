@@ -12,15 +12,15 @@ Install CesiumLoader 4.1.14 (or a compatible later release). Put the compiled `D
 
 ## Effect cards
 
-Drag a supported card from your hand. The large native use area is hidden during this drag, and the card art becomes translucent. The original animated arrow is preserved, with a small diamond aim point near it.
+Drag a supported card from your hand. The large native use area is hidden during this drag, and the card art retains 82% of its original opacity. The original animated arrow is preserved without an additional reticle.
 
-Place the **diamond aim point**, rather than the mouse or the centre of the card, on a player in the action list or a player/monster on the map. Yellow means no valid target; green means a valid target, with the existing highlight and local colored preview. Release the left mouse button to use the card. Release outside the hand with no valid target to open the original selection or confirmation flow. Drop back into the hand to cancel.
+Place any of the four corners of the card art on a player in the action list or a player/monster on the map. A valid target uses the original mark highlight and local colored preview. If different valid targets touch different corners, the hit corner closest to the mouse wins. Release the left mouse button to use the card. Release outside the hand with no valid target to open the original selection or confirmation flow. Drop back into the hand to cancel.
 
-Unsupported cards, cards with no explicit target and additional-choice cards retain the native drag behavior. Card 20007 retains the native flow when two targets are required. PvP remains outside this mod's scope. The diamond is the actual hit-test point, regardless of the animated arrow's current frame.
+Unsupported cards, cards with no explicit target and additional-choice cards retain the native drag behavior. Card 20007 retains the native flow when two targets are required. PvP remains outside this mod's scope. The four card corners are the actual hit-test points, regardless of the animated arrow's current frame.
 
 ## Active skills
 
-A circular aim button appears to the left of the normal skill button when the current skill is supported. It uses the game's healing icon for player-type targets and attack icon for monster or enemy targets. Enemy-type skills can target a valid enemy player or monster, as determined by the original game. Hold and drag from it to a valid target, or click it and then click the target. Press **G** to start aiming with the keyboard. Press Esc, right click, or press the shortcut again to cancel; release without a valid target to cancel. A valid target shows the same colored preview using the current skill name. The preview is local only and does not send a mark or quick chat message. Both buttons obey the same skill restrictions. The aim button stays hidden if the skill is unsupported or UI space/assets are unavailable.
+A smaller, label-free circular aim button appears to the left of the normal skill button when the current skill is supported. It grows slightly on hover and shrinks when pressed. It uses the game's healing icon for player-type targets and attack icon for monster or enemy targets. Enemy-type skills can target a valid enemy player or monster, as determined by the original game. Hold and drag from it to a valid target, or click it and then click the target. Press **G** to start aiming with the keyboard using the original mark-line effect. Press Esc, right click, or press the shortcut again to cancel; release without a valid target to cancel. A valid target shows the original mark HUD preview with the target name in red and the current skill name in green. The preview is local only and does not send a mark or quick chat message. Both buttons obey the same skill restrictions. The aim button stays hidden if the skill is unsupported or UI space/assets are unavailable.
 
 ## Keyboard settings
 
