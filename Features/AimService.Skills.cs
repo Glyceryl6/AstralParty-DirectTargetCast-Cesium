@@ -12,14 +12,13 @@ namespace DirectTargetCast.Features {
     internal sealed partial class AimService {
         private GButton? _skillButton;
         private GImage? _icon, _iconShadow;
-        private GComponent? _buttonFace;
-        private GGraph? _buttonFill;
+        private GComponent? _buttonHost;
         private readonly SkillAimLine _line = new();
         private float _buttonSize, _faceScale = 1f;
         private TargetKind? _iconKind;
         private Skill? _aimSkill;
         private long _skillSn;
-        private bool _mouseStarted, _buttonPress;
+        private bool _mouseStarted;
         private bool _stageBound;
         private bool _lastHeld;
         private int _lastShortcutFrame = -1;
@@ -41,7 +40,6 @@ namespace DirectTargetCast.Features {
             if (!EnsureSkillButton(rule!.Kind)) { ClearSkillAim(); return; }
             bool ready = SkillReady(skill!);
             _skillButton!.touchable = ready; _skillButton.grayed = !ready;
-            AnimateSkillButton(ready);
             if (_aimSkill != null && (!ready || !ReferenceEquals(skill, _aimSkill) || _native.Sn != _skillSn ||
                 InputService.IsKeyDown(KeyCode.Escape) || InputService.IsMouseButtonPressed(1))) ClearSkillAim();
             bool held = InputService.IsMouseButtonHeld(0);
@@ -66,112 +64,132 @@ namespace DirectTargetCast.Features {
         private bool EnsureSkillButton(TargetKind kind) {
             var view = _native.View!;
             var origin = view.com_Skill.btn_Skill;
-            if (!origin.visible || !origin.onStage || !view.btn_Move.visible) { RemoveSkillButton(); return false; }
+            var move = view.btn_Move;
+            if (!origin.visible || !origin.onStage || !move.visible) { RemoveSkillButton(); return false; }
             var menu = (UIManager.inst.expression.contentPane as UIExpressionWindow)?.com_ChatMenu;
             if (menu == null || menu.isDisposed) { RemoveSkillButton(); return false; }
             var texture = (kind == TargetKind.Player ? menu.image_HP : menu.image_Attack)?.texture;
             if (texture == null) { RemoveSkillButton(); return false; }
-            if (_skillButton == null || _skillButton.isDisposed) {
-                // The Move resource contains its own painted label. Do not clone it or resize
-                // its internal texture. Give the aim button a separate, label-free circular face.
-                _skillButton = new GButton { name = "DirectTargetCastSkillAim", opaque = true };
-                _buttonFace = new GComponent { touchable = false, opaque = false };
-                _buttonFace.SetPivot(.5f, .5f, true);
-                _skillButton.AddChild(_buttonFace);
-                _buttonFace.AddChild(new GGraph { name = "Rim", touchable = false });
-                _buttonFace.AddChild(new GGraph { name = "Ring", touchable = false });
-                _buttonFill = new GGraph { touchable = false };
-                _buttonFace.AddChild(_buttonFill);
-                _iconShadow = new GImage { touchable = false, color = new Color(.11f, .09f, .08f, 1f) };
-                _icon = new GImage { touchable = false, color = new Color(.30f, .26f, .21f, 1f) };
-                _buttonFace.AddChild(_iconShadow);
-                _buttonFace.AddChild(_icon);
-                view.AddChild(_skillButton);
-                _skillButton.onTouchBegin.AddCapture(OnSkillButtonDown);
+            if (_skillButton == null || _skillButton.isDisposed || _buttonHost == null || _buttonHost.isDisposed) {
+                RemoveSkillButton();
+                // Create a fresh package instance, NOT the live Move button: keep the original
+                // pink artwork, state controller, sound and hover/down effects, but no Move callback.
+                var raw = string.IsNullOrEmpty(move.resourceURL) ? null : UIPackage.CreateObjectFromURL(move.resourceURL);
+                if (!(raw is GButton button)) { raw?.Dispose(); return false; }
+                _skillButton = button;
+                button.name = "NativeAimButton";
+                button.opaque = true;
+                button.relatedController = null;
+                button.linkedPopup = null;
+                button.changeStateOnClick = false;
+                button.selected = false;
+                button.title = string.Empty; button.selectedTitle = string.Empty;
+                // Some package labels are nested rather than named 'title'. Clear the actual
+                // text objects in this new button, not the original movement button.
+                HideMoveText(button);
+                var title = button.GetChild("title");
+                if (title != null) title.visible = false;
+                button.xMin = 0f; button.yMin = 0f;
+
+                // Scale the parent, not the native button, so its own downEffect=scale and
+                // over/down state transitions remain independent of the layout scale.
+                _buttonHost = new GComponent { name = "DirectTargetCastSkillAim", opaque = false };
+                _buttonHost.SetSize(button.width, button.height);
+                _buttonHost.AddChild(button);
+                var icons = new GComponent { name = "AimIcon", touchable = false, opaque = false };
+                icons.SetSize(button.width, button.height);
+                button.AddChild(icons);
+                _iconShadow = new GImage { touchable = false, color = new Color(.17f, .09f, .15f, 1f) };
+                _icon = new GImage { touchable = false, color = new Color(.38f, .14f, .27f, 1f) };
+                icons.AddChild(_iconShadow);
+                icons.AddChild(_icon);
+                view.AddChild(_buttonHost);
+                // Let native displayObject listeners run normally. A capture handler which
+                // stops propagation suppresses the original down/up/click state transitions.
+                button.onTouchBegin.Add(OnSkillButtonDown);
+                button.onClick.Add(OnSkillButtonClick);
                 Stage.inst.onTouchEnd.AddCapture(OnSkillTouchEnd);
                 _stageBound = true;
-                _iconKind = null; _buttonSize = 0f; _faceScale = 1f;
+                _iconKind = null;
             }
-            bool newIcon = _iconKind != kind || _icon!.texture != texture;
-            if (newIcon) { _icon!.texture = texture; _iconShadow!.texture = texture; _iconKind = kind; }
-            var moveRect = Targeting.BoundsIn(view.btn_Move, view);
-            var skillRect = Targeting.BoundsIn(origin, view);
-            float size = Mathf.Min(Mathf.Min(moveRect.width, moveRect.height) * .72f, skillRect.height * .90f);
-            if (size < 16f) { _skillButton.visible = false; return false; }
-            var buttonPos = new Vector2(skillRect.xMin - size - 8f, skillRect.center.y - size * .5f);
-            var newRect = new Rect(buttonPos.x, buttonPos.y, size, size);
-            if (newRect.Overlaps(moveRect)) {
-                buttonPos.x = Mathf.Min(buttonPos.x, moveRect.xMin - size - 8f);
-                newRect.x = buttonPos.x;
-            }
-            if (buttonPos.x < 0 || newRect.Overlaps(moveRect)) { _skillButton.visible = false; return false; }
-            _skillButton.SetXY(buttonPos.x, buttonPos.y, true);
-            if (newIcon || !Mathf.Approximately(_buttonSize, size)) {
-                _buttonSize = size;
-                _skillButton.SetSize(size, size);
-                _buttonFace!.SetSize(size, size);
-                _buttonFace.SetXY(size * .5f, size * .5f);
-                ((GGraph)_buttonFace.GetChild("Rim")).DrawEllipse(size, size, new Color(.35f, .28f, .20f, 1f));
-                var ring = (GGraph)_buttonFace.GetChild("Ring");
-                ring.DrawEllipse(size * .94f, size * .94f, new Color(.78f, .65f, .44f, 1f));
-                ring.SetXY(size * .03f, size * .03f);
-                _buttonFill!.DrawEllipse(size * .84f, size * .84f, new Color(.94f, .87f, .72f, 1f));
-                _buttonFill.SetXY(size * .08f, size * .08f);
-                // Preserve the original HUD icon's aspect ratio; a second dark layer improves contrast.
-                float w = size * .54f, h = w;
+            if (_iconKind != kind || _icon!.texture != texture) {
+                _icon!.texture = texture; _iconShadow!.texture = texture; _iconKind = kind;
+                float w = Mathf.Min(_skillButton.width, _skillButton.height) * .54f, h = w;
                 if (texture.width > texture.height) h *= (float)texture.height / texture.width;
                 else if (texture.height > 0) w *= (float)texture.width / texture.height;
-                _icon!.SetSize(w, h); _icon.SetXY((size - w) * .5f, (size - h) * .5f);
-                _iconShadow!.SetSize(w + 2f, h + 2f); _iconShadow.SetXY((size - w) * .5f - 1f, (size - h) * .5f - 1f);
+                float x = (_skillButton.width - w) * .5f, y = (_skillButton.height - h) * .5f;
+                _icon.SetSize(w, h); _icon.SetXY(x, y);
+                _iconShadow.SetSize(w + 2f, h + 2f); _iconShadow.SetXY(x - 1f, y - 1f);
             }
-            _skillButton.visible = true;
+            var moveRect = Targeting.BoundsIn(move, view);
+            var skillRect = Targeting.BoundsIn(origin, view);
+            float scale = .88f * Mathf.Min(moveRect.width / Mathf.Max(1f, _buttonHost.width),
+                moveRect.height / Mathf.Max(1f, _buttonHost.height));
+            float wScaled = _buttonHost.width * scale, hScaled = _buttonHost.height * scale;
+            if (Mathf.Min(wScaled, hScaled) < 16f) { _buttonHost.visible = false; return false; }
+            var buttonPos = new Vector2(skillRect.xMin - wScaled - 8f, skillRect.center.y - hScaled * .5f);
+            var newRect = new Rect(buttonPos.x, buttonPos.y, wScaled, hScaled);
+            if (newRect.Overlaps(moveRect)) {
+                buttonPos.x = Mathf.Min(buttonPos.x, moveRect.xMin - wScaled - 8f);
+                newRect.x = buttonPos.x;
+            }
+            if (buttonPos.x < 0 || newRect.Overlaps(moveRect)) { _buttonHost.visible = false; return false; }
+            if (!Mathf.Approximately(_buttonHost.scaleX, scale) || !Mathf.Approximately(_buttonHost.scaleY, scale))
+                _buttonHost.SetScale(scale, scale);
+            _buttonHost.SetXY(buttonPos.x, buttonPos.y);
+            _buttonHost.visible = true;
             return true;
         }
-        private void AnimateSkillButton(bool ready) {
-            if (_buttonFace == null || _buttonFill == null || _skillButton == null) return;
-            bool hover = ready && Targeting.Contains(_skillButton, Stage.inst.touchPosition);
-            bool pressed = ready && _buttonPress && InputService.IsMouseButtonHeld(0);
-            float targetScale = pressed ? .90f : hover ? 1.06f : 1f;
-            float t = Mathf.Clamp01(Time.unscaledDeltaTime * 18f);
-            _faceScale = Mathf.Lerp(_faceScale, targetScale, t);
-            _buttonFace.SetScale(_faceScale, _faceScale);
-            var face = pressed || _aimSkill != null ? new Color(.82f, .70f, .47f, 1f) :
-                hover ? new Color(1f, .95f, .81f, 1f) : new Color(.94f, .87f, .72f, 1f);
-            _buttonFill.color = Color.Lerp(_buttonFill.color, face, t);
+        private static void HideMoveText(GComponent component) {
+            for (int i = 0; i < component.numChildren; i++) {
+                var child = component.GetChildAt(i);
+                if (child is GTextField text) { text.text = string.Empty; text.visible = false; }
+                else if (child is GComponent nested) HideMoveText(nested);
+            }
         }
         private void OnSkillButtonDown(EventContext e) {
-            if (!_skillsEnabled || _skillFault || _disposed || e.inputEvent == null || e.inputEvent.button != 0) return;
+            if (e.inputEvent == null || e.inputEvent.button != 0) return;
+            TryBeginFromButton(true);
+            // No StopPropagation: preserve the native GButton touch capture and animation.
+        }
+        private void OnSkillButtonClick(EventContext e) {
+            if (e.inputEvent == null || e.inputEvent.button != 0 ||
+                !Targeting.Contains(_buttonHost, Stage.inst.touchPosition)) return;
+            // A normal click is an independent entry point if TouchBegin was not delivered.
+            // If the press already began aiming, never toggle/cancel it on this same click.
+            if (_aimSkill == null) TryBeginFromButton(false);
+        }
+        private void TryBeginFromButton(bool pressed) {
+            if (!_skillsEnabled || _skillFault || _disposed) return;
             try {
                 if (!_native.Refresh() || !GetSkill(out var skill, out _) || !SkillReady(skill!, true)) return;
-                BeginSkillAim(skill!, true);
-                e.CaptureTouch();
-                e.StopPropagation();
+                BeginSkillAim(skill!, pressed);
             } catch (Exception ex) { FailSkill(ex); }
         }
         private void BeginSkillAim(Skill skill, bool mouseStarted) {
             ClearSkillAim(); CancelCardAim();
             if (!SkillReady(skill, true) || _native.SkillTargets(skill) == null) return;
-            _aimSkill = skill; _skillSn = _native.Sn; _mouseStarted = mouseStarted; _buttonPress = mouseStarted;
+            _aimSkill = skill; _skillSn = _native.Sn; _mouseStarted = mouseStarted;
             _lastHeld = InputService.IsMouseButtonHeld(0);
             UpdateLine();
         }
         private void OnSkillTouchEnd(EventContext e) {
             if (_aimSkill == null || e.inputEvent == null || e.inputEvent.button != 0) return;
             try {
-                // An explicit pointer release while aiming is a single selection attempt.
-                if (!_mouseStarted && !_lastHeld && !InputService.IsMouseButtonHeld(0)) {
-                    // A fast click between updates is still an explicit release (not a skill-key release).
-                    _mouseStarted = true;
+                if (Targeting.Contains(_buttonHost, Stage.inst.touchPosition)) {
+                    // A click on the aim button itself must not be consumed or treated as a
+                    // target selection. Let GButton receive TouchEnd and its normal Click.
+                    _mouseStarted = false; _lastHeld = false; return;
                 }
+                // Prevent the target click from triggering a second UI action, but do not
+                // stop TouchEnd propagation: the native pressed button must reset its state.
                 Stage.inst.CancelClick(e.inputEvent.touchId);
-                e.StopPropagation();
                 ReleaseSkillPointer();
             } catch (Exception ex) { FailSkill(ex); }
         }
         private void ReleaseSkillPointer() {
-            // A short click on the new button also enters persistent aim mode.
-            if (_buttonPress && Targeting.Contains(_skillButton, Stage.inst.touchPosition)) {
-                _buttonPress = false; _mouseStarted = false; _lastHeld = false; return;
+            if (Targeting.Contains(_buttonHost, Stage.inst.touchPosition)) {
+                _mouseStarted = false; _lastHeld = false; return;
             }
             FinishSkillAim();
         }
@@ -214,17 +232,19 @@ namespace DirectTargetCast.Features {
         }
         private void ClearSkillAim() {
             if (_aimSkill != null) { _targeting.Clear(); _preview.Hide(); }
-            _aimSkill = null; _skillSn = 0; _mouseStarted = false; _buttonPress = false;
+            _aimSkill = null; _skillSn = 0; _mouseStarted = false;
             _line.Hide();
         }
         private void RemoveSkillButton() {
             ClearSkillAim();
             if (_stageBound) { Stage.inst.onTouchEnd.RemoveCapture(OnSkillTouchEnd); _stageBound = false; }
             if (_skillButton != null && !_skillButton.isDisposed) {
-                _skillButton.onTouchBegin.RemoveCapture(OnSkillButtonDown);
-                _skillButton.Dispose();
+                _skillButton.onTouchBegin.Remove(OnSkillButtonDown);
+                _skillButton.onClick.Remove(OnSkillButtonClick);
             }
-            _skillButton = null; _icon = null; _iconShadow = null; _buttonFace = null; _buttonFill = null; _iconKind = null;
+            if (_buttonHost != null && !_buttonHost.isDisposed) _buttonHost.Dispose();
+            else if (_skillButton != null && !_skillButton.isDisposed) _skillButton.Dispose();
+            _skillButton = null; _buttonHost = null; _icon = null; _iconShadow = null; _iconKind = null;
             _line.Dispose();
         }
     }
