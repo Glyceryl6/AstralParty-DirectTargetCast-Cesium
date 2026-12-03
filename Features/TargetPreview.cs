@@ -15,7 +15,7 @@ namespace DirectTargetCast.Features {
         private float _lastWidth;
         private bool _fault;
 
-        internal void Update(NativeContext native, long targetId, int nameId, UIStringType nameType, int actionId) {
+        internal void Update(NativeContext native, long targetId, int nameId, UIStringType nameType, int actionId, Vector2? aimPoint = null) {
             if (targetId == 0 || _fault) { Hide(); return; }
             try {
                 var target = native.Logic?.battle.GetPlayerDataById(targetId);
@@ -36,7 +36,7 @@ namespace DirectTargetCast.Features {
                     $"Use {green} on {red}", $"{red} に {green} を使用", $"给{red}使用{green}",
                     $"對{red}使用{green}", $"{red}에게 {green} 사용");
                 if (string.IsNullOrEmpty(text)) text = $"给{red}使用{green}";
-                Show(text);
+                Show(text, aimPoint);
             } catch (Exception ex) {
                 // UI/translation failure must not disable or change the card/skill operation.
                 _fault = true;
@@ -49,7 +49,7 @@ namespace DirectTargetCast.Features {
         private static string PlainName(string name) => name.Replace('[', '［').Replace(']', '］')
             .Replace('\r', ' ').Replace('\n', ' ').Replace('\t', ' ');
 
-        private void Show(string text) {
+        private void Show(string text, Vector2? aimPoint) {
             var root = GRoot.inst;
             if (root == null || root.width < 48f || root.height < 48f) { Hide(); return; }
             if (_hud == null || _hud.isDisposed || _hud.parent != root) {
@@ -79,7 +79,7 @@ namespace DirectTargetCast.Features {
                 _background!.DrawRect(width, height, 1, new Color(.58f, .61f, .65f, .8f), new Color(.10f, .12f, .15f, .94f));
                 _lastText = text; _lastWidth = maxWidth;
             }
-            var cursor = root.GlobalToLocal(Stage.inst.touchPosition);
+            var cursor = root.GlobalToLocal(aimPoint ?? Stage.inst.touchPosition);
             // Above the current hover/aim cursor, clamped to the actual scaled UI.
             float x = Mathf.Clamp(cursor.x - _hud!.width * .5f, 4f, Mathf.Max(4f, root.width - _hud.width - 4f));
             float y = cursor.y - _hud.height - 30f;

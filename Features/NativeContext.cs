@@ -5,6 +5,7 @@ using Core;
 using Core.Mark;
 using Core.Scene;
 using GameLogic;
+using FairyGUI;
 using Google.Protobuf.Collections;
 using Tools;
 using UI;
@@ -18,9 +19,11 @@ namespace DirectTargetCast.Features {
         private readonly MethodInfo _forbid = typeof(HandCardPanel).GetMethod("ForbidOperate", PrivateInstance) ?? throw new MissingMethodException("HandCardPanel.ForbidOperate");
         private readonly MethodInfo _zoom = typeof(HandCardPanel).GetMethod("LookCardByZoom", PrivateInstance) ?? throw new MissingMethodException("HandCardPanel.LookCardByZoom");
         private readonly MethodInfo _cardTargets = typeof(Card).GetMethod("GetTargetPlayers", PrivateInstance) ?? throw new MissingMethodException("Card.GetTargetPlayers");
+        private readonly FieldInfo? _popups = typeof(GRoot).GetField("_popupStack", PrivateInstance);
         private readonly Dictionary<Type, MethodInfo?> _skillMethods = new Dictionary<Type, MethodInfo?>();
         internal HandCardPanel? Panel;
         internal UIHandCardPanel? View;
+        internal UIBattleInfoPanel? BattleInfoView;
         internal List<UIHandCard_Button_Card>? Cards;
         internal List<UIHandCard_Button_Card>? Removed;
         internal GameLogicManager? Logic;
@@ -29,7 +32,7 @@ namespace DirectTargetCast.Features {
         internal long Sn => Logic?.action?.CardSN ?? 0L;
 
         internal bool Refresh() {
-            Panel = null; View = null; Cards = null; Removed = null; Logic = null; Self = null; Room = null;
+            Panel = null; View = null; BattleInfoView = null; Cards = null; Removed = null; Logic = null; Self = null; Room = null;
             if (!SimpleSingletonProvider<Core.Scene.SceneManager>.hasInstance ||
                 SimpleSingletonProvider<Core.Scene.SceneManager>.inst.currentType?.Value != SceneType.Battle ||
                 !SimpleSingletonProvider<GameLogicManager>.hasInstance || !UIManager.hasInstance) return false;
@@ -48,18 +51,36 @@ namespace DirectTargetCast.Features {
             var cards = _cards.GetValue(panel) as List<UIHandCard_Button_Card>;
             var removed = _removed.GetValue(panel) as List<UIHandCard_Button_Card>;
             if (cards == null || removed == null) return false;
+            if (dict.TryGetValue(UIPanelType.BattleInfo, out var info) && info is BattleInfoPanel battlePanel && battlePanel.IsOpen())
+                BattleInfoView = battlePanel.UIObject;
             Panel = panel; View = view; Cards = cards; Removed = removed; Logic = logic; Self = self; Room = room;
             return true;
         }
 
-        internal bool CanAct(long attempted) {
+        internal bool CanAct(long attempted, bool allowCardPreview = false) {
             if (View == null || Logic?.action == null || Self?.Property == null || Room == null ||
                 Self.Property.HP.Value <= 0 || Logic.action.playerAction != PlayerActionEnum.CARD ||
                 Sn == 0L || Sn == attempted || Room._finishSn.Contains(Sn) || !View.container_Card.touchable ||
                 MarkInputConsume.IsConsumed() || BattleSceneController.inst == null || BattleSceneController.inst.MarkManager == null ||
-                BattleSceneController.inst.MarkManager.IsActive || FairyGUI.GRoot.inst.hasModalWindow || FairyGUI.GRoot.inst.modalWaiting || FairyGUI.GRoot.inst.hasAnyPopup ||
+                BattleSceneController.inst.MarkManager.IsActive || FairyGUI.GRoot.inst.hasModalWindow || FairyGUI.GRoot.inst.modalWaiting || (GRoot.inst.hasAnyPopup && (!allowCardPreview || !OnlyCardPreviewPopup())) ||
                 UIManager.inst.cardWindow.isShowing || UIManager.inst.battleSelectMonster.isShowing) return false;
             return Room.IsCampaign() || OperationTimer.GetOperateTimer(Sn) != null;
+        }
+        // CardScope(true) opens battlePreMonster as a popup even before a drag begins.
+        // Ignore ONLY that read-only preview, not other dialogs or popups.
+        private bool OnlyCardPreviewPopup() {
+            var preview = UIManager.inst.battlePreMonster;
+            if (preview == null || preview.isDisposed || !(_popups?.GetValue(GRoot.inst) is List<GObject> popups)) return false;
+            foreach (var popup in popups) if (!ReferenceEquals(popup, preview)) return false;
+            return true;
+        }
+        internal void CloseCardPreview() {
+            var preview = UIManager.inst.battlePreMonster;
+            if (preview == null || preview.isDisposed) return;
+            var root = GRoot.inst;
+            // HidePopup removes the stack entry; HideImmediately alone does not.
+            if (root.hasAnyPopup && OnlyCardPreviewPopup()) root.HidePopup(preview);
+            if (!root.hasAnyPopup && preview.isShowing) preview.HideImmediately();
         }
         internal RepeatedField<long>? CardTargets(Card card) => _cardTargets.Invoke(card, null) as RepeatedField<long>;
         internal RepeatedField<long>? SkillTargets(Skill skill) {
