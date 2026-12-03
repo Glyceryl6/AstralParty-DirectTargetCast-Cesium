@@ -51,7 +51,7 @@ namespace DirectTargetCast.Features {
             if (_aimSkill != null) {
                 var allowed = _native.SkillTargets(_aimSkill);
                 if (allowed == null) { ClearSkillAim(); return; }
-                long target = _targeting.Detect(_native, rule.Kind, allowed, null, true);
+                long target = _targeting.DetectSkill(_native, rule.Kind, allowed, true);
                 _preview.Update(_native, target, _aimSkill.skillConfig.NameID, UIStringType.Skill, _aimSkill.skillId);
                 UpdateLine();
                 if (held && !_lastHeld) _mouseStarted = true;
@@ -162,7 +162,7 @@ namespace DirectTargetCast.Features {
                     !GetSkill(out var current, out var rule) || !ReferenceEquals(aim, current) || !SkillReady(aim, true)) return;
                 var allowed = _native.SkillTargets(aim);
                 if (allowed == null) return;
-                long target = _targeting.Detect(_native, rule!.Kind, allowed, null, false);
+                long target = _targeting.DetectSkill(_native, rule!.Kind, allowed, false);
                 if (target == 0) return;
                 _attempted = _skillSn;
                 MarkInputConsume.Consume();

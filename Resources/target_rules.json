@@ -195,6 +195,10 @@
       "target": "monster",
       "countParam": -1
     },
+    "12003": {
+      "target": "monster",
+      "countParam": -1
+    },
     "12302": {
       "target": "player",
       "countParam": -1

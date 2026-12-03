@@ -36,7 +36,7 @@ namespace DirectTargetCast {
                 config.SetDefault("cards.enabled", true, ConfigDoc.Of("启用效果牌指向施放。", "啟用效果牌指向施放。", "Enable card targeting."));
                 config.SetDefault("skills.enabled", true, ConfigDoc.Of("启用主动技能指向施放。", "啟用主動技能指向施放。", "Enable skill targeting."));
                 // Older config.json files may be copied into the renamed Mod directory.
-                var legacy = (KeyCode)config.GetInt("skills.shortcutKey", (int)KeyCode.G);
+                var legacy = (KeyCode)config.GetInt("skills.shortcutKey", (int)KeyCode.B);
                 string migrated = legacy == KeyCode.None ? "None" : HotkeyChord.IsSupportedPrimary(legacy) ? HotkeyChord.DisplayKey(legacy) : "G";
                 config.SetDefault(NativeHotkeyGroup.Key, migrated, ConfigDoc.Of("技能瞄准快捷键，在游戏按键设置中修改（支持组合键、None）。", "技能瞄準快捷鍵，在遊戲按鍵設定中修改（支援組合鍵、None）。", "Skill aim shortcut; edit in the game's keyboard settings (chords and None supported)."));
                 config.SaveIfDirty();

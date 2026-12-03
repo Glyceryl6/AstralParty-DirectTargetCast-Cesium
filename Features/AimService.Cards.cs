@@ -89,12 +89,10 @@ namespace DirectTargetCast.Features {
             _native.CloseCardPreview();
             var targets = _native.CardTargets(action!);
             if (targets == null || InHand(Stage.inst.touchPosition)) { HideCardTarget(); return; }
-            var point = CardAimVisual.AimPoint(item);
-            long target = _targeting.Detect(_native, rule!.Kind, targets, item, true, point);
-            _cardVisual.ShowPoint(point, target != 0);
+            long target = _targeting.DetectCard(_native, rule!.Kind, targets, item, true, out var point);
             _preview.Update(_native, target, item._config.NameID, UIStringType.Card, item._config.Id, point);
         }
-        private void HideCardTarget() { _targeting.Clear(); _preview.Hide(); _cardVisual.HidePoint(); }
+        private void HideCardTarget() { _targeting.Clear(); _preview.Hide(); }
         private bool IsSameCardAction(UIHandCard_Button_Card item) => !item.isDisposed && !item.IsRelease &&
             item.CardData != null && ReferenceEquals(_native.View, _dragView) && _native.Sn == _dragSn &&
             item.CardData.Guid == _dragGuid && _native.Cards != null && _native.Cards.Contains(item) &&
@@ -136,8 +134,7 @@ namespace DirectTargetCast.Features {
             bool retained = false, sendStarted = false;
             long sn = _dragSn;
             try {
-                // Recompute with the identical arrow/reticle point used in the hover path.
-                var point = CardAimVisual.AimPoint(item);
+                // Recompute the four corners using the same rule as the hover path.
                 _cardVisual.Restore();
                 if (!_native.Refresh() || !IsSameCardAction(item)) {
                     // The original callback reads the CURRENT CardSN after an await. Do not
@@ -146,14 +143,14 @@ namespace DirectTargetCast.Features {
                     return;
                 }
                 if (!_cardsEnabled || _cardFault || !GetCard(item, out var action, out var rule) ||
-                    !Input.GetMouseButtonUp(0) || InHand(Stage.inst.touchPosition)) {
+                    !UnityEngine.Input.GetMouseButtonUp(0) || InHand(Stage.inst.touchPosition)) {
                     MoveOutsideHotZone(item);
                     return;
                 }
                 _native.CloseCardPreview();
                 var allowed = _native.CardTargets(action!);
                 if (allowed == null) { MoveOutsideHotZone(item); return; }
-                long target = _targeting.Detect(_native, rule!.Kind, allowed, item, false, point);
+                long target = _targeting.DetectCard(_native, rule!.Kind, allowed, item, false, out _);
                 if (target == 0) {
                     // Only on release without a legal target, let the normal drag-end open its
                     // selection/confirmation window. The invisible native rectangle is unchanged.
