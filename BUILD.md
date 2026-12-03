@@ -17,7 +17,9 @@ dotnet build .\DirectTargetCast.csproj -c Release
 - `Features/NativeContext.cs` 只接入已存在的手牌面板、卡牌数据、原版候选目标方法、操作锁和卡牌移除列表。使用正常 CardLogic/Skill 请求，不自己构造网络协议、不清除已完成流水号、不绕过服务器规则。私有成员访问可能因 HybridCLR 或游戏更新失效。
 - 通过 FairyGUI capture 在原版拖放回调前判定。只有合法的单目标直接施放时暂时 retain 原版 onDragEnd；松手无目标时保留原版回调，手牌返回时将卡牌定位到原版释放区之外。会跳过原版拖放特效，后续服务端演出仍由原版处理。
 - 复用地图 CharacterAnimator.Marked 和行动列表 image_Hover；不进入原版标记模式或发送标记。直线采用独立、不接收输入的 FairyGUI GGraph，而非原版 1013 动画效果。按钮从移动按钮资源创建，资源不足时使用圆形图形；图标借用已经加载的标记 HUD，不分发图标素材。
-- 目前公开 SDK 文档只核实 InputService 与配置 API，未核实添加游戏原生快捷键设置条目的公开接口；使用可配置 KeyCode 与原版 GameSettings 冲突检查。Unity 焦点查询失败时快捷键不工作，按钮仍可尝试使用。
+- 快捷键设置参考用户上传的 `SmartScreenshots.zip`（`Framework/Settings/NativeHotkeyGroup.cs`、`NativeHotkeyRegistry.cs`、`Input/HotkeyChord.cs`、`SmartScreenshotsMod.cs`）。本项目自行实例化 `UISetting_Com_BindingList`，不依赖 SmartScreenshots DLL，也不修改游戏的 KeyboardType 枚举和原版键位字典。分组命名 `Cesium.NativeHotkeys.direct-target-cast`，和 SmartScreenshots 共用按名称整理分组的规则。快捷键仍经 SDK InputService 读取并保存至独立 ModConfig。已检查原版主键冲突；未实现跨 Mod 快捷键冲突仲裁，避免同时编辑多个 Mod 的快捷键。
+- `skills.shortcut` 是字符串，旧 `skills.shortcutKey` 仅在新键缺失时作为默认值来源。项目 ID 变更后配置目录不会自动迁移；手动复制旧 `config.json`，移除旧 DLL/元数据。Unity 焦点查询失败时快捷键不工作，按钮仍可尝试使用。
+- `Features/TargetPreview.cs` 参考原版 `UIExpression_Com_ChatMenu.com_Preview.txt_Tip` 的文本样式，独立创建不可点击的本地 GTextField 和背景。使用游戏原版 GetNick/CharacterHandle/GetLocal 获取目标与当前技能或卡牌名称，GTextField 的 UBB 颜色标签显示红绿文字，并防止昵称中的方括号作为标签解释。沿用原版怪物编号；不发送聊天消息，也不进入原版标记模式。UI/文本失败时仅停用提示，继续快捷施放。
 - 仅初始支持合作 PvE 与战役（不含 MapType 2、10），不更改其他模式。未进行 DLL 编译、图形布局或实机测试。
 
 ## 扩展规则表
@@ -41,6 +43,8 @@ dotnet build .\DirectTargetCast.csproj -c Release
 | 普通/潜能技能切换 | 目标类型及 HUD 图标随实际技能 ID 变化 |
 | 拖动/点击瞄准按钮、G 键、Esc/右键 | 瞄准与取消正常 |
 | 原版技能与快捷技能互斥 | 一次请求、两者遵守可用状态，下一次有效操作后恢复 |
+| 原版按键设置、SmartScreenshots 同时安装 | 检查原版设置分组不重叠，单键/组合键、冲突提示、即时保存、关闭/重新打开后恢复 |
+| 彩色目标提示 | 红色目标名，绿色卡牌/技能名，怪物编号正确，边缘不越界，取消/无目标/松手立即隐藏，不发送快捷短语 |
 | 标记、移动、点击玩家、其他窗口 | 不发标记请求，不影响正常操作 |
 | 分辨率、UI 缩放、左栏折叠 | 检查手牌边界、按钮位置/尺寸、连线与高亮 |
 | 断线重连、场景切换、禁用/卸载 | 清理捕获监听、按钮、瞄准线及高亮；无自动补发请求 |
