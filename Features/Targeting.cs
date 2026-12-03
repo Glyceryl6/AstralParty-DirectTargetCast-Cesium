@@ -70,18 +70,32 @@ namespace DirectTargetCast.Features {
 
         internal long DetectCard(NativeContext native, TargetKind kind, RepeatedField<long> allowed,
             UIHandCard_Button_Card card, bool show, out Vector2 point) {
+            // The cursor is the explicit aim point. Only fall back to the card's
+            // corners if it does not hit an allowed target. Ignore the dragged hand
+            // panel for both tests so its own artwork cannot intercept the pointer.
+            Vector2 cursor = Stage.inst.touchPosition;
+            point = cursor;
+            Vector3 mouse = UnityEngine.Input.mousePosition;
+            if (!OnScreen(new Vector2(mouse.x, Screen.height - mouse.y)) || !OnScreen(cursor)) {
+                if (show) Clear();
+                return 0;
+            }
+            long cursorId = Find(native, kind, allowed, cursor, mouse, HitWithoutHand(native, cursor),
+                out var cursorRow, out var cursorActor);
+            if (cursorId != 0) {
+                if (show) SetHover(cursorRow, cursorActor);
+                return cursorId;
+            }
             var art = card.com_Card;
             _corners[0] = ScreenPoint(art, 0, 0);
             _corners[1] = ScreenPoint(art, art.width, 0);
             _corners[2] = ScreenPoint(art, 0, art.height);
             _corners[3] = ScreenPoint(art, art.width, art.height);
-            Vector2 cursor = Stage.inst.touchPosition;
-            point = cursor;
             long bestId = 0;
             float bestDistance = float.PositiveInfinity;
             UIBattleInfo_Button_PlayerInfo? bestRow = null;
             CharacterAnimator? bestActor = null;
-            // Test all four transformed corners, not the card centre, its AABB or a reticle.
+            // The cursor missed. Test the four transformed corners, not the card centre or AABB.
             // A legal corner closest to the mouse wins; ties use the fixed order above.
             // Both hover and release use this identical rule and the fresh native candidate list.
             for (int i = 0; i < _corners.Length; i++) {

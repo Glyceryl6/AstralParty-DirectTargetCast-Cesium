@@ -134,7 +134,7 @@ namespace DirectTargetCast.Features {
             bool retained = false, sendStarted = false;
             long sn = _dragSn;
             try {
-                // Recompute the four corners using the same rule as the hover path.
+                // Recompute the cursor and four corners using the same priority as the hover path.
                 _cardVisual.Restore();
                 if (!_native.Refresh() || !IsSameCardAction(item)) {
                     // The original callback reads the CURRENT CardSN after an await. Do not
