@@ -15,13 +15,13 @@ dotnet build .\DirectTargetCast.csproj -c Release
 - CesiumLoader 官方： https://github.com/higashitaniyume/CesiumLoader ，CHANGELOG 4.1.14 (2026-12-02)，`docs/SDK-Overview.md`、`docs/SDK-InputAndCursor.md`、`docs/SDK-ConfigAndMetadata.md`。
 - 游戏依据：用户提供的 `AstralParty.Runtime(6).zip` 中 `UI/HandCardPanel.cs`、`UI/UIHandCard_Button_Card.cs`、`UI/UIBattleInfo_Com_Player.cs`、`UI/BattleSelectMonsterWindow.cs`、`GameLogic/Card.cs`、`GameLogic/CardLogic.cs`、`GameLogic/Skill.cs` 及各具体 Card_/Skill_ 实现；`Core.Mark/MarkDetectionSystem.cs`、`UI/ExpressionWindow.cs`、`UI/UIExpression_Com_Preview.cs`、`UI/GameObjectManager.cs`、`Core.Unit/CharacterAnimator.cs`、`FairyGUI/EventBridge.cs`、`FairyGUI/Stage.cs`。
 - `Features/NativeContext.cs` 只接入已存在的手牌面板、卡牌数据、原版候选目标方法、操作锁和卡牌移除列表。使用正常 CardLogic/Skill 请求，不自己构造网络协议、不清除已完成流水号、不绕过服务器规则。私有成员访问可能因 HybridCLR 或游戏更新失效。
-- `HandCardPanel.DragStartEvent` 将 `launchHotZone` 切到 1。捕获阶段记录卡牌、面板、流水号及实际手牌范围，普通回调追加在原版回调后，立即切回 0；同时暂时隐藏释放区的显示与命中，不改其原始尺寸。`CardAimVisual` 将卡图透明度临时设为原值的 82%，保留 `effectGuide`（游戏加载 22 号特效的 GGraph），不额外绘制瞄准标志。以 `com_Card.LocalToGlobal` 转换后的四个实际角为命中点，旋转和缩放后的卡图仍按实际角检测；多个合法目标同时被命中时，最靠近鼠标的命中角优先，等距时按左上、右上、左下、右下的固定顺序。
-- 命中时短暂将手牌面板从 FairyGUI 命中检测中排除，再恢复其输入属性；行动列表使用实际四个玩家组件，世界射线将每个角转换为 Unity 的左下角屏幕坐标，高亮与松手使用相同的四角命中规则。技能使用原版标记系统的 `GRoot.inst.touchTarget` 和 `Input.mousePosition`，不再将原版标记所属的全屏窗口误当作遮挡；仍排除操作按钮及其他交互窗口。地图优先查找原版 `IMarkTarget`，对嵌套碰撞体尝试查找父级角色组件，再验证目标仍属于原版合法名单。鼠标返回手牌区域仍优先取消。原版 `battlePreMonster` 是只读预览弹窗，若 popup stack 中只有它才关闭/忽略；其他弹窗仍阻止快捷施放。该识别依赖 `_popupStack`，无法读取时保守退回。
+- `HandCardPanel.DragStartEvent` 将 `launchHotZone` 切到 1。捕获阶段记录卡牌、面板、流水号及实际手牌范围，普通回调追加在原版回调后，立即切回 0；同时暂时隐藏释放区的显示与命中，不改其原始尺寸。`CardAimVisual` 将卡图透明度临时设为原值的 82%，保留 `effectGuide`（游戏加载 22 号特效的 GGraph），不额外绘制瞄准标志。先以 `Stage.inst.touchPosition` / `Input.mousePosition` 检测鼠标指针，命中合法目标即返回；否则以 `com_Card.LocalToGlobal` 转换后的四个实际角为命中点，旋转和缩放后的卡图仍按实际角检测；多个角命中合法目标时，最靠近鼠标的命中角优先，等距时按左上、右上、左下、右下的固定顺序。
+- 命中时短暂将手牌面板从 FairyGUI 命中检测中排除，再恢复其输入属性；行动列表使用实际四个玩家组件，世界射线将每个角转换为 Unity 的左下角屏幕坐标，高亮与松手使用相同的鼠标优先、四角后备规则。技能使用原版标记系统的 `GRoot.inst.touchTarget` 和 `Input.mousePosition`，不再将原版标记所属的全屏窗口误当作遮挡；仍排除操作按钮及其他交互窗口。地图优先查找原版 `IMarkTarget`，对嵌套碰撞体尝试查找父级角色组件，再验证目标仍属于原版合法名单。鼠标返回手牌区域仍优先取消。原版 `battlePreMonster` 是只读预览弹窗，若 popup stack 中只有它才关闭/忽略；其他弹窗仍阻止快捷施放。该识别依赖 `_popupStack`，无法读取时保守退回。
 - 仅在真正松开鼠标左键后处理；原版 `DragEnd` 根据卡牌原点及释放区矩形（不是鼠标位置）判断是否使用。合法目标时 retain 原版 onDragEnd 并走原版请求；无目标则将卡牌原点移入原版释放区后交回原版回调，返回手牌栏则移至释放区外取消。原操作失效时不允许拖动触发新操作。临时的透明度、显示和命中状态在结束、取消、故障或离开场景时还原。
-- 复用地图 `CharacterAnimator.OnMarkHoverEnter/Exit` 和行动列表 `UIBattleInfo_Button_PlayerInfo.OnMarkHoverEnter/Exit`，命中未变化时仍检查高亮是否被原版滚出或刷新清除。`SkillAimLine` 以独立 GGraph 在 `UIExpressionWindow.graph_Line` 相同坐标空间加载原版 1013 号特效，按 `ExpressionWindow.TryShowUILine` / `UpdateCrossHair` 的方式更新 LineRenderer 端点和主纹理缩放。只加载资源，不进入原版标记模式；取消后隐藏，场景切换时清理对象和材质，异步加载完成前取消也不会重新显示。资源不可用时记录警告并仅停用连线。按钮使用独立无文字的圆形底座，不再复制移动按钮贴图，直径不超过移动按钮的 72%（同时受技能按钮高度和可用空间限制），标记 HUD 图标保留宽高比并用深色双层处理；悬停放大至 106%，按下缩小至 90%，动画仅改变内部视觉层，不改变按钮命中尺寸。底座为根据原版风格绘制的圆形资源，不是原版移动贴图的无字版本。
+- 复用地图 `CharacterAnimator.OnMarkHoverEnter/Exit` 和行动列表 `UIBattleInfo_Button_PlayerInfo.OnMarkHoverEnter/Exit`，命中未变化时仍检查高亮是否被原版滚出或刷新清除。`SkillAimLine` 以独立 GGraph 在 `UIExpressionWindow.graph_Line` 相同坐标空间加载原版 1013 号特效，按 `ExpressionWindow.TryShowUILine` / `UpdateCrossHair` 的方式更新 LineRenderer 端点和主纹理缩放。只加载资源，不进入原版标记模式；取消后隐藏，场景切换时清理对象和材质，异步加载完成前取消也不会重新显示。资源不可用时记录警告并仅停用连线。按钮通过 `UIPackage.CreateObjectFromURL(view.btn_Move.resourceURL)` 实例化原版移动按钮资源，递归隐藏副本的实际文字组件，仅绑定本 Mod 的瞄准操作，不复制移动回调。粉色底座、原版 `GButton` 状态控制器、悬停、按下、音效及禁用效果保持原样。父容器将按钮整体缩放至原移动按钮约 88%，不每帧覆写按钮自身的缩放动画；HUD 图标保留宽高比并使用深色双层。通过普通 `onTouchBegin`、`onClick` 启动同一瞄准逻辑，释放时仅在非按钮区域取消原生点击，不阻断 TouchEnd 的传播，确保按钮原生状态能复位。按钮资源或布局不可用时不显示该按钮。
 - 快捷键设置参考用户上传的 `SmartScreenshots.zip`（`Framework/Settings/NativeHotkeyGroup.cs`、`NativeHotkeyRegistry.cs`、`Input/HotkeyChord.cs`、`SmartScreenshotsMod.cs`）。本项目自行实例化 `UISetting_Com_BindingList`，不依赖 SmartScreenshots DLL，也不修改游戏的 KeyboardType 枚举和原版键位字典。分组命名 `Cesium.NativeHotkeys.direct-target-cast`，和 SmartScreenshots 共用按名称整理分组的规则。快捷键仍经 SDK InputService 读取并保存至独立 ModConfig。已检查原版主键冲突；未实现跨 Mod 快捷键冲突仲裁，避免同时编辑多个 Mod 的快捷键。
 - `skills.shortcut` 是字符串，旧 `skills.shortcutKey` 仅在新键缺失时作为默认值来源。项目 ID 变更后配置目录不会自动迁移；手动复制旧 `config.json`，移除旧 DLL/元数据。Unity 焦点查询失败时快捷键不工作，按钮仍可尝试使用。
-- `Features/TargetPreview.cs` 通过 `UIExpression_Com_Preview.CreateInstance()` 创建独立的原版提示组件，保留其圆角背景、文字对象、布局和字体，显式开启 `txt_Tip.UBBEnabled`。使用游戏原版 GetNick/CharacterHandle/GetLocal 获取目标与当前技能或卡牌名称，沿用原版 `BattlePlayerMarkMessage.GetMsg` 的 `[color=#…]` 标签。根据实际文本对象是 GTextField 或 GRichTextField 进行一次 XML 转义，防止昵称中的标签被解释。组件不可点击，不修改原版标记 HUD 的状态。沿用原版怪物编号；不发送聊天消息，也不进入原版标记模式。UI/文本失败时仅停用提示，继续快捷施放。
+- `Features/TargetPreview.cs` 通过 `UIExpression_Com_Preview.CreateInstance()` 创建独立的原版提示组件，保留其圆角背景、文字对象、布局和字体，显式开启 `txt_Tip.UBBEnabled`。使用游戏原版 GetNick/CharacterHandle/GetLocal 获取目标与当前技能或卡牌名称，沿用原版 `BattlePlayerMarkMessage.GetMsg` 的 `[color=#…]` 标签。按实际文本对象是 GTextField 或 GRichTextField 对普通文本进行一次 XML 转义。玩家昵称单独解析，保留合法 UBB 颜色（包括游戏 HtmlParser 支持的 1–4 色渐变）、粗体、斜体、下划线、删除线及上下标；字号限制在原提示字体约 80%–120%，八位 ARGB 颜色转为不透明 RGB，过滤链接、图片、字体资源、对齐等不适合本地 HUD 的标签，并闭合已接受的标签，避免污染动作名颜色。普通目标默认红色，昵称自带的合法颜色可以覆盖该默认色。简繁中文连接文字之间加入空格。组件不可点击，不修改原版标记 HUD 的状态。沿用原版怪物编号；不发送聊天消息，也不进入原版标记模式。UI/文本失败时仅停用提示，继续快捷施放。
 - 仅初始支持合作 PvE 与战役（不含 MapType 2、10），不更改其他模式。未进行 DLL 编译、图形布局或实机测试。
 
 ## 扩展规则表
@@ -38,16 +38,16 @@ dotnet build .\DirectTargetCast.csproj -c Release
 
 | 场景 | 期望 |
 | --- | --- |
-| 合法玩家：行动列表、地图 | 释放区隐藏，卡图任一角命中合法玩家，高亮，松开一次请求 |
-| 合法怪物、超距怪物 | 卡图轻微透明；任一角命中合法怪物即高亮，超距不高亮；怪物预览不拦截，超距松手回退原版 |
+| 合法玩家：行动列表、地图 | 释放区隐藏，鼠标或卡图任一角命中合法玩家，高亮，松开一次请求 |
+| 合法怪物、超距怪物 | 卡图轻微透明；鼠标或任一角命中合法怪物即高亮，超距不高亮；怪物预览不拦截，超距松手回退原版 |
 | 放回手牌栏 / 无目标放开 | 前者不发请求；后者显示原版流程 |
 | 20007 双目标、二段选择、选效果牌 | 原版流程不受影响；21018/21019 仅独立手牌可直接使用 |
 | 普通/潜能技能切换 | 目标类型及 HUD 图标随实际技能 ID 变化 |
-| 拖动/点击瞄准按钮、G 键、Esc/右键 | 无字小圆按钮、悬停/按下动画、原版 1013 连线、瞄准与取消正常 |
+| 拖动/点击瞄准按钮、G 键、Esc/右键 | 约 88% 大小的原版粉色无字按钮、原版悬停/按下动画，单击后保持瞄准、拖动松手后直接施放、原版 1013 连线、瞄准与取消正常 |
 | 原版技能与快捷技能互斥 | 一次请求、两者遵守可用状态，下一次有效操作后恢复 |
 | 原版按键设置、SmartScreenshots 同时安装 | 检查原版设置分组不重叠，单键/组合键、冲突提示、即时保存、关闭/重新打开后恢复 |
-| 彩色目标提示 | 红色目标名，绿色卡牌/技能名，怪物编号正确，边缘不越界，取消/无目标/松手立即隐藏，不发送快捷短语 |
+| 彩色目标提示 | 普通目标名红色，卡牌/技能名绿色，昵称 UBB 格式正确且字号有界，中文空格、怪物编号正确，边缘不越界，取消/无目标/松手立即隐藏，不发送快捷短语 |
 | 标记、移动、点击玩家、其他窗口 | 不发标记请求，不影响正常操作 |
-| 分辨率、UI 缩放、左栏折叠 | 检查四角命中位置、多个角命中时的优先级、实际手牌边界、左栏命中、按钮位置/尺寸、连线与高亮 |
+| 分辨率、UI 缩放、左栏折叠 | 检查鼠标优先、四角后备、多个角命中时的优先级、实际手牌边界、左栏命中、按钮位置/尺寸、连线与高亮 |
 | 断线重连、场景切换、禁用/卸载 | 清理捕获监听、按钮、瞄准线及高亮；无自动补发请求 |
 | HybridCLR 缺失成员、服务器拒绝 | 记录警告，停止对应快捷功能，不自动重试；如已进入请求阶段原版状态需等待游戏恢复 |
