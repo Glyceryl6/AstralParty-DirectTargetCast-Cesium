@@ -10,6 +10,7 @@ namespace DirectTargetCast.Features {
     internal sealed partial class AimService : IDisposable {
         private readonly NativeContext _native = new NativeContext();
         private readonly Targeting _targeting = new Targeting();
+        private readonly TargetPreview _preview = new TargetPreview();
         private readonly TargetRules _rules;
         private bool _cardsEnabled, _skillsEnabled, _disposed;
         private HotkeyChord _shortcut;
@@ -53,7 +54,7 @@ namespace DirectTargetCast.Features {
             ClearSkillAim();
             if (_skillButton != null && !_skillButton.isDisposed) _skillButton.visible = false;
         }
-        private void Detach() { ClearCards(); RemoveSkillButton(); ClearSkillAim(); _attachedView = null; }
+        private void Detach() { ClearCards(); RemoveSkillButton(); ClearSkillAim(); _preview.Dispose(); _attachedView = null; }
         public void Dispose() { if (_disposed) return; _disposed = true; Detach(); }
     }
 }

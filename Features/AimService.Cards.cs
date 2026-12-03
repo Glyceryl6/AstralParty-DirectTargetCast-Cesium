@@ -46,8 +46,11 @@ namespace DirectTargetCast.Features {
                 CancelCardAim(); return;
             }
             var targets = _native.CardTargets(action!);
-            if (targets == null || InHand(Stage.inst.touchPosition)) _targeting.Clear();
-            else _targeting.Detect(_native, rule!.Kind, targets, dragged, true);
+            if (targets == null || InHand(Stage.inst.touchPosition)) { _targeting.Clear(); _preview.Hide(); }
+            else {
+                long target = _targeting.Detect(_native, rule!.Kind, targets, dragged, true);
+                _preview.Update(_native, target, dragged._config.NameID, UIStringType.Card, dragged._config.Id);
+            }
         }
         private void OnCardStart(EventContext e) {
             if (!_cardsEnabled || _cardFault || _disposed || !(e.sender is UIHandCard_Button_Card item)) return;
@@ -116,7 +119,7 @@ namespace DirectTargetCast.Features {
             var p = item.parent.GlobalToLocal(zone.LocalToGlobal(new Vector2(-16f, -16f)));
             item.SetXY(p.x, p.y, true);
         }
-        private void CancelCardAim() { if (_dragCard != null) _targeting.Clear(); _dragCard = null; _dragSn = 0; _dragHasHandBounds = false; }
+        private void CancelCardAim() { if (_dragCard != null) { _targeting.Clear(); _preview.Hide(); } _dragCard = null; _dragSn = 0; _dragHasHandBounds = false; }
         private void ReleaseCardDragLock() {
             if (_lockedCard == null) return;
             if (!_lockedCard.isDisposed) {

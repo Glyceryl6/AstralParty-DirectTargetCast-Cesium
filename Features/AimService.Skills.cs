@@ -51,7 +51,8 @@ namespace DirectTargetCast.Features {
             if (_aimSkill != null) {
                 var allowed = _native.SkillTargets(_aimSkill);
                 if (allowed == null) { ClearSkillAim(); return; }
-                _targeting.Detect(_native, rule.Kind, allowed, null, true);
+                long target = _targeting.Detect(_native, rule.Kind, allowed, null, true);
+                _preview.Update(_native, target, _aimSkill.skillConfig.NameID, UIStringType.Skill, _aimSkill.skillId);
                 UpdateLine();
                 if (held && !_lastHeld) _mouseStarted = true;
                 // Fallback for a mouse release on the world where FairyGUI has no target.
@@ -196,7 +197,7 @@ namespace DirectTargetCast.Features {
             _line.visible = true;
         }
         private void ClearSkillAim() {
-            if (_aimSkill != null) _targeting.Clear();
+            if (_aimSkill != null) { _targeting.Clear(); _preview.Hide(); }
             _aimSkill = null; _skillSn = 0; _mouseStarted = false; _buttonPress = false;
             if (_line != null && !_line.isDisposed) _line.visible = false;
         }
