@@ -42,9 +42,8 @@ namespace DirectTargetCast.Features {
             if (_aimSkill != null && (!ready || !ReferenceEquals(skill, _aimSkill) || _native.Sn != _skillSn ||
                 InputService.IsKeyDown(KeyCode.Escape) || InputService.IsMouseButtonPressed(1))) ClearSkillAim();
             bool held = InputService.IsMouseButtonHeld(0);
-            if (ready && _shortcut != KeyCode.None && GameSettings.IsBindableShortcutKey(_shortcut) &&
-                GameSettings.GetKeyBoardType(_shortcut) == 0 && !(GRoot.inst.focus is GTextInput) &&
-                HasFocus() && InputService.IsKeyDown(_shortcut) && _lastShortcutFrame != Time.frameCount) {
+            if (ready && _shortcut.Valid && !_shortcut.ConflictsWithGame && !(GRoot.inst.focus is GTextInput) &&
+                UIManager.inst.setting?.isShowing != true && HasFocus() && _shortcut.Pressed() && _lastShortcutFrame != Time.frameCount) {
                 _lastShortcutFrame = Time.frameCount;
                 if (_aimSkill == null && !held) BeginSkillAim(skill!, false);
                 else ClearSkillAim();

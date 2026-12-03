@@ -3,45 +3,87 @@ using CesiumLoader.SDK.Configuration;
 using CesiumLoader.SDK.Logging;
 using CesiumLoader.SDK.Mods;
 using DirectTargetCast.Features;
+using DirectTargetCast.Framework.Settings;
+using DirectTargetCast.Input;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace DirectTargetCast {
     public sealed class DirectTargetCastMod : ModBase {
         private AimService? _service;
         private ModConfig? _config;
+        private NativeHotkeyGroup? _hotkeys;
+        private bool _configurationReady;
+        private bool _serviceFault;
+        private bool _settingsFault;
+        private bool _configWarned;
         public override string Name => "DirectTargetCast";
         public override string Version => "1.0.0";
         public override string Author => "Glyceryl6";
         public override string Description => "效果牌与主动技能直接指向目标施放。";
 
         public override void OnInitialize() {
+            try { _service = new AimService(new TargetRules()); }
+            catch (Exception ex) { _serviceFault = true; SdkLog.Warn(Name, "初始化失败，保留原版操作：" + ex.Message); }
+            EnsureConfiguration();
+        }
+        private void EnsureConfiguration() {
+            if (_configurationReady) return;
             try {
-                _config = Config;
-                if (_config == null) return;
-                _config.SetDefault("cards.enabled", true, ConfigDoc.Of("启用效果牌指向施放。", "啟用效果牌指向施放。", "Enable card targeting."));
-                _config.SetDefault("skills.enabled", true, ConfigDoc.Of("启用主动技能指向施放。", "啟用主動技能指向施放。", "Enable skill targeting."));
-                _config.SetDefault("skills.shortcutKey", (int)KeyCode.G, ConfigDoc.Of("瞄准技能快捷键（Unity KeyCode 数值，103=G，0=关闭）；与游戏键位冲突时不生效。", "瞄準技能快捷鍵（Unity KeyCode 數值，103=G，0=關閉）；與遊戲鍵位衝突時不生效。", "Skill aim Unity KeyCode number (103=G, 0=off). Conflicting native keys are ignored."));
-                _config.SaveIfDirty();
-                _service = new AimService(new TargetRules());
-                OnConfigChanged();
-            } catch (Exception ex) { SdkLog.Warn(Name, "初始化失败，保留原版操作：" + ex.Message); }
+                // Use the SDK-owned ModConfig; retry if the context is not ready yet.
+                var config = Config ?? (Context == null ? null : ModConfig.ForMod(Context));
+                if (config == null) return;
+                config.SetDefault("cards.enabled", true, ConfigDoc.Of("启用效果牌指向施放。", "啟用效果牌指向施放。", "Enable card targeting."));
+                config.SetDefault("skills.enabled", true, ConfigDoc.Of("启用主动技能指向施放。", "啟用主動技能指向施放。", "Enable skill targeting."));
+                // Older config.json files may be copied into the renamed Mod directory.
+                var legacy = (KeyCode)config.GetInt("skills.shortcutKey", (int)KeyCode.G);
+                string migrated = legacy == KeyCode.None ? "None" : HotkeyChord.IsSupportedPrimary(legacy) ? HotkeyChord.DisplayKey(legacy) : "G";
+                config.SetDefault(NativeHotkeyGroup.Key, migrated, ConfigDoc.Of("技能瞄准快捷键，在游戏按键设置中修改（支持组合键、None）。", "技能瞄準快捷鍵，在遊戲按鍵設定中修改（支援組合鍵、None）。", "Skill aim shortcut; edit in the game's keyboard settings (chords and None supported)."));
+                config.SaveIfDirty();
+                _config = config;
+                ReloadConfiguration();
+                _hotkeys = new NativeHotkeyGroup(config, ReloadConfiguration);
+                _configurationReady = true;
+            } catch (Exception ex) {
+                if (!_configWarned) { _configWarned = true; SdkLog.Warn(Name, "SDK 配置初始化失败：" + ex.Message); }
+            }
+        }
+        private void ReloadConfiguration() {
+            if (_config == null || _service == null) return;
+            _service.Configure(_config.GetBool("cards.enabled", true), _config.GetBool("skills.enabled", true), _config.GetString(NativeHotkeyGroup.Key, "G"));
         }
         public override void OnConfigChanged() {
-            if (_config == null || _service == null) return;
-            var parsed = (KeyCode)_config.GetInt("skills.shortcutKey", (int)KeyCode.G);
-            _service.Configure(_config.GetBool("cards.enabled", true), _config.GetBool("skills.enabled", true), parsed);
+            EnsureConfiguration();
+            ReloadConfiguration();
         }
         public override void OnUpdate() {
-            if (_service == null) return;
+            if (!_configurationReady) { EnsureConfiguration(); if (!_configurationReady) return; }
+            if (!_settingsFault && _hotkeys != null) {
+                try { _hotkeys.Tick(); }
+                catch (Exception ex) {
+                    _settingsFault = true;
+                    SdkLog.Warn(Name, "按键设置暂不可用，可通过 Mod 配置修改：" + ex.Message);
+                    try { _hotkeys.Dispose(); } catch (Exception) { }
+                    _hotkeys = null;
+                }
+            }
+            if (_service == null || _serviceFault) return;
             try { _service.Tick(); }
             catch (Exception ex) {
+                _serviceFault = true;
                 SdkLog.Warn(Name, "快捷施放已暂停，保留原版操作：" + ex.Message);
                 try { _service.Dispose(); } catch (Exception cleanup) { SdkLog.Warn(Name, cleanup.Message); }
                 _service = null;
             }
         }
+        private void ClearSettings() {
+            try { _hotkeys?.Clear(); } catch (Exception ex) { SdkLog.Warn(Name, "按键设置清理失败：" + ex.Message); }
+        }
+        public override void OnSceneLoaded(Scene scene, LoadSceneMode mode) => ClearSettings();
+        public override void OnSceneUnloaded(Scene scene) => ClearSettings();
         public override void OnUnload() {
-            try { _service?.Dispose(); } finally { _service = null; _config = null; }
+            ClearSettings(); _hotkeys = null;
+            try { _service?.Dispose(); } finally { _service = null; _config = null; _configurationReady = false; }
         }
     }
 }

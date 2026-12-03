@@ -4,6 +4,7 @@ using CesiumLoader.SDK.Logging;
 using FairyGUI;
 using UI;
 using UnityEngine;
+using DirectTargetCast.Input;
 
 namespace DirectTargetCast.Features {
     internal sealed partial class AimService : IDisposable {
@@ -11,16 +12,17 @@ namespace DirectTargetCast.Features {
         private readonly Targeting _targeting = new Targeting();
         private readonly TargetRules _rules;
         private bool _cardsEnabled, _skillsEnabled, _disposed;
-        private KeyCode _shortcut;
+        private HotkeyChord _shortcut;
+        private string _shortcutText = "";
         private long _attempted, _roomId, _roomTime;
         private UIHandCardPanel? _attachedView;
         private bool _cardFault, _skillFault;
         internal AimService(TargetRules rules) { _rules = rules; }
-        internal void Configure(bool cards, bool skills, KeyCode shortcut) {
+        internal void Configure(bool cards, bool skills, string shortcut) {
             if (!cards) ClearCards();
-            if (!skills || shortcut != _shortcut) ClearSkillAim();
+            if (!skills || shortcut != _shortcutText) ClearSkillAim();
             if (!skills) RemoveSkillButton();
-            _cardsEnabled = cards; _skillsEnabled = skills; _shortcut = shortcut;
+            _cardsEnabled = cards; _skillsEnabled = skills; _shortcutText = shortcut; _shortcut = HotkeyChord.Parse(shortcut);
         }
         internal void Tick() {
             if (_disposed) return;
