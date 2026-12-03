@@ -8,7 +8,7 @@ using Google.Protobuf.Collections;
 using UI;
 using UnityEngine;
 
-namespace PointCast.Features {
+namespace DirectTargetCast.Features {
     internal sealed class Targeting {
         private UIBattleInfo_Button_PlayerInfo? _row;
         private CharacterAnimator? _actor;

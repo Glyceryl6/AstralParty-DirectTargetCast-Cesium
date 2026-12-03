@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using CesiumLoader.SDK.Configuration;
 using Google.Protobuf.Collections;
 
-namespace PointCast.Features {
+namespace DirectTargetCast.Features {
     internal enum TargetKind { Player, Monster }
 
     internal sealed class TargetRule {

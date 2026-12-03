@@ -3,8 +3,8 @@
     <TargetFramework>netstandard2.0</TargetFramework>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
-    <AssemblyName>PointCast</AssemblyName>
-    <RootNamespace>PointCast</RootNamespace>
+    <AssemblyName>DirectTargetCast</AssemblyName>
+    <RootNamespace>DirectTargetCast</RootNamespace>
     <Version>1.0.0</Version>
   </PropertyGroup>
   <!-- 使用同一游戏版本的原生 HybridCLR 引用程序集，不随 Mod 分发。 -->
@@ -18,13 +18,13 @@
     <Reference Include="FairyGUI" Condition="Exists('refs\FairyGUI.dll')"><HintPath>refs\FairyGUI.dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>
   <ItemGroup>
-    <None Update="PointCast.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="DirectTargetCast.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <Reference Include="UnityEngine.PhysicsModule"><HintPath>refs\UnityEngine.PhysicsModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.InputLegacyModule"><HintPath>refs\UnityEngine.InputLegacyModule.dll</HintPath><Private>false</Private></Reference>
     <None Remove="Resources/target_rules.json" />
-    <EmbeddedResource Include="Resources/target_rules.json" LogicalName="PointCast.Resources.target_rules.json" />
+    <EmbeddedResource Include="Resources/target_rules.json" LogicalName="DirectTargetCast.Resources.target_rules.json" />
   </ItemGroup>
   <Import Project="Build/TargetRules.targets" />
 </Project>

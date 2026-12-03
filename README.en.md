@@ -1,4 +1,4 @@
-# PointCast
+# Direct Target Casting
 
 [简体中文](README.md)
 
@@ -6,7 +6,7 @@ Point your effect cards and active skills at their targets instead of repeatedly
 
 ## Install
 
-Install CesiumLoader 4.1.14 (or a compatible later release). Put the compiled `PointCast.dll` and `PointCast.json` in `AstralParty_ModLoader/mods/PointCast/`, then restart the game. The source archive must be built first; see [BUILD.md](BUILD.md).
+Install CesiumLoader 4.1.14 (or a compatible later release). Put the compiled `DirectTargetCast.dll` and `DirectTargetCast.json` in `AstralParty_ModLoader/mods/DirectTargetCast/`, then restart the game. The source archive must be built first; see [BUILD.md](BUILD.md).
 
 ## Effect cards
 
@@ -18,7 +18,7 @@ A circular aim button appears to the left of the normal skill button when the cu
 
 ## Configuration
 
-Edit `AstralParty_ModLoader/mods/PointCast/config.json` or use the loader's configuration tool. Changes are reloaded automatically.
+Edit `AstralParty_ModLoader/mods/DirectTargetCast/config.json` or use the loader's configuration tool. Changes are reloaded automatically.
 
 | Key | Default | Purpose |
 | --- | --- | --- |
@@ -28,4 +28,4 @@ Edit `AstralParty_ModLoader/mods/PointCast/config.json` or use the loader's conf
 
 Native shortcut conflicts disable the custom shortcut. This initial version configures the key through the mod configuration, not the game's native keyboard menu.
 
-This is an initial source release awaiting compilation and in-game verification. PvP, tutorial, replay, spectator and standalone single-player modes are outside its initial scope. Use only where mods are permitted. If there is an issue, disable the affected module and re-enter the game; keep PointCast warnings for troubleshooting.
+This is an initial source release awaiting compilation and in-game verification. PvP, tutorial, replay, spectator and standalone single-player modes are outside its initial scope. Use only where mods are permitted. If there is an issue, disable the affected module and re-enter the game; keep DirectTargetCast warnings for troubleshooting.

@@ -8,7 +8,7 @@ using GameLogic;
 using UI;
 using UnityEngine;
 
-namespace PointCast.Features {
+namespace DirectTargetCast.Features {
     internal sealed partial class AimService {
         private GButton? _skillButton;
         private GImage? _icon;
@@ -73,10 +73,10 @@ namespace PointCast.Features {
                 _skillButton = raw as GButton;
                 if (_skillButton == null) { raw?.Dispose(); _skillButton = new GButton { opaque = true }; _fallbackButton = true; }
                 else _fallbackButton = false;
-                _skillButton.name = "PointCastSkillAim";
+                _skillButton.name = "DirectTargetCastSkillAim";
                 _skillButton.title = ""; _skillButton.icon = "";
                 if (_fallbackButton) {
-                    var bg = new GGraph { name = "PointCastCircle", touchable = false };
+                    var bg = new GGraph { name = "DirectTargetCastCircle", touchable = false };
                     _skillButton.AddChild(bg);
                 }
                 _icon = new GImage { touchable = false, color = new Color(.13f, .15f, .18f, 1f) };
@@ -105,7 +105,7 @@ namespace PointCast.Features {
             if (buttonPos.x < 0 || newRect.Overlaps(moveRect)) { _skillButton.visible = false; return false; }
             _skillButton.SetSize(size, size);
             _skillButton.SetXY(buttonPos.x, buttonPos.y, true);
-            if (_fallbackButton && _skillButton.GetChild("PointCastCircle") is GGraph bgGraph)
+            if (_fallbackButton && _skillButton.GetChild("DirectTargetCastCircle") is GGraph bgGraph)
                 bgGraph.DrawEllipse(size, size, new Color(.86f, .84f, .78f, 1f));
             _icon!.SetSize(size * .58f, size * .58f); _icon.SetXY(size * .21f, size * .21f);
             _skillButton.visible = true;
@@ -185,7 +185,7 @@ namespace PointCast.Features {
             if (_aimSkill == null || _skillButton == null || _skillButton.isDisposed) return;
             var root = GRoot.inst;
             if (_line == null || _line.isDisposed) {
-                _line = new GGraph { name = "PointCastAimLine", touchable = false, sortingOrder = 3000 };
+                _line = new GGraph { name = "DirectTargetCastAimLine", touchable = false, sortingOrder = 3000 };
                 root.AddChild(_line);
             }
             var a = root.GlobalToLocal(_skillButton.LocalToGlobal(new Vector2(_skillButton.width * .5f, _skillButton.height * .5f)));

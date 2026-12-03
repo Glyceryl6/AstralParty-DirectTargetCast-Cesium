@@ -9,7 +9,7 @@ using Google.Protobuf.Collections;
 using Tools;
 using UI;
 
-namespace PointCast.Features {
+namespace DirectTargetCast.Features {
     internal sealed class NativeContext {
         private const BindingFlags PrivateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
         private readonly FieldInfo _panels = typeof(UIManager).GetField("_cachedPanelDict", PrivateInstance) ?? throw new MissingFieldException("UIManager._cachedPanelDict");

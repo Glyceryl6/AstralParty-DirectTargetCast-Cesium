@@ -2,14 +2,14 @@ using System;
 using CesiumLoader.SDK.Configuration;
 using CesiumLoader.SDK.Logging;
 using CesiumLoader.SDK.Mods;
-using PointCast.Features;
+using DirectTargetCast.Features;
 using UnityEngine;
 
-namespace PointCast {
-    public sealed class PointCastMod : ModBase {
+namespace DirectTargetCast {
+    public sealed class DirectTargetCastMod : ModBase {
         private AimService? _service;
         private ModConfig? _config;
-        public override string Name => "PointCast";
+        public override string Name => "DirectTargetCast";
         public override string Version => "1.0.0";
         public override string Author => "Glyceryl6";
         public override string Description => "效果牌与主动技能直接指向目标施放。";

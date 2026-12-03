@@ -7,7 +7,7 @@ using GameLogic;
 using UI;
 using UnityEngine;
 
-namespace PointCast.Features {
+namespace DirectTargetCast.Features {
     internal sealed partial class AimService {
         private readonly List<UIHandCard_Button_Card> _boundCards = new List<UIHandCard_Button_Card>();
         private UIHandCard_Button_Card? _dragCard, _lockedCard;

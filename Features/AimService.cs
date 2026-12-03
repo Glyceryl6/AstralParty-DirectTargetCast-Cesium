@@ -5,7 +5,7 @@ using FairyGUI;
 using UI;
 using UnityEngine;
 
-namespace PointCast.Features {
+namespace DirectTargetCast.Features {
     internal sealed partial class AimService : IDisposable {
         private readonly NativeContext _native = new NativeContext();
         private readonly Targeting _targeting = new Targeting();
@@ -41,13 +41,13 @@ namespace PointCast.Features {
         }
         private void FailCard(Exception ex) {
             _cardFault = true;
-            SdkLog.Warn("PointCast", "效果牌快捷施放已暂停，请手动操作：" + ex.Message);
+            SdkLog.Warn("DirectTargetCast", "效果牌快捷施放已暂停，请手动操作：" + ex.Message);
             // A retained drag-end callback must stay locked until dispatch has finished.
             CancelCardAim();
         }
         private void FailSkill(Exception ex) {
             _skillFault = true;
-            SdkLog.Warn("PointCast", "技能快捷施放已暂停，请手动操作：" + ex.Message);
+            SdkLog.Warn("DirectTargetCast", "技能快捷施放已暂停，请手动操作：" + ex.Message);
             ClearSkillAim();
             if (_skillButton != null && !_skillButton.isDisposed) _skillButton.visible = false;
         }

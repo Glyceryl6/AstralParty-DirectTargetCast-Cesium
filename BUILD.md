@@ -1,14 +1,14 @@
-# 构建与维护 / PointCast 1.0.0
+# 构建与维护 / DirectTargetCast 1.0.0
 
 ## 构建
 
-使用 .NET SDK（支持 RoslynCodeTaskFactory）以及与你当前游戏热更新匹配的 CesiumLoader SDK 4.1.14、游戏引用 DLL。将 `PointCast.csproj` 中声明的程序集放入 `refs/`。FairyGUI 若已在 AstralParty.Runtime 内则不需要单独 DLL；其余传递引用视实际 refs 包补齐。
+使用 .NET SDK（支持 RoslynCodeTaskFactory）以及与你当前游戏热更新匹配的 CesiumLoader SDK 4.1.14、游戏引用 DLL。将 `DirectTargetCast.csproj` 中声明的程序集放入 `refs/`。FairyGUI 若已在 AstralParty.Runtime 内则不需要单独 DLL；其余传递引用视实际 refs 包补齐。
 
 ```powershell
-dotnet build .\PointCast.csproj -c Release
+dotnet build .\DirectTargetCast.csproj -c Release
 ```
 
-将 `bin/Release/netstandard2.0/PointCast.dll` 与 `PointCast.json` 放入 `AstralParty_ModLoader/mods/PointCast/`。本包不分发游戏代码、游戏引用 DLL、加载器或第三方资源。
+将 `bin/Release/netstandard2.0/DirectTargetCast.dll` 与 `DirectTargetCast.json` 放入 `AstralParty_ModLoader/mods/DirectTargetCast/`。本包不分发游戏代码、游戏引用 DLL、加载器或第三方资源。
 
 ## 依据与边界
 

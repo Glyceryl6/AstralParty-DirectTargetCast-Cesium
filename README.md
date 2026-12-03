@@ -1,4 +1,4 @@
-# 指向施放 · PointCast
+# 效果牌与技能指向施放 · Direct Target Casting
 
 [English](README.en.md)
 
@@ -9,7 +9,7 @@
 ## 安装
 
 1. 安装 CesiumLoader 4.1.14 或与当前游戏版本兼容的后续版本。
-2. 退出游戏，将编译后的 `PointCast.dll` 和 `PointCast.json` 放入游戏目录的 `AstralParty_ModLoader/mods/PointCast/`。
+2. 退出游戏，将编译后的 `DirectTargetCast.dll` 和 `DirectTargetCast.json` 放入游戏目录的 `AstralParty_ModLoader/mods/DirectTargetCast/`。
 3. 重新启动游戏，并在允许使用 Mod 的房间内使用。源码包需要先编译（见 [BUILD.md](BUILD.md)），不能直接作为 DLL 安装。
 
 ## 效果牌
@@ -34,7 +34,7 @@
 
 ## 配置
 
-首次启动生成 `AstralParty_ModLoader/mods/PointCast/config.json`，可以使用加载器的配置工具修改。保存后自动重载。
+首次启动生成 `AstralParty_ModLoader/mods/DirectTargetCast/config.json`，可以使用加载器的配置工具修改。保存后自动重载。
 
 | 配置 | 默认值 | 说明 |
 | --- | --- | --- |
@@ -46,4 +46,4 @@
 
 ## 注意事项
 
-本版本为待编译及实机验证的初始源码版本。暂不支持 PvP、教学、观战、回放或单人独立玩法。原版选择方式始终是后备；若出现异常，请关闭对应模块，重新进入对局或重启游戏，记录日志中的 PointCast 警告。其他改变手牌、行动列表、标记、快捷键的 Mod 可能影响兼容性。请优先在单人战役中验证，并遵守游戏规则及房间约定。
+本版本为待编译及实机验证的初始源码版本。暂不支持 PvP、教学、观战、回放或单人独立玩法。原版选择方式始终是后备；若出现异常，请关闭对应模块，重新进入对局或重启游戏，记录日志中的 DirectTargetCast 警告。其他改变手牌、行动列表、标记、快捷键的 Mod 可能影响兼容性。请优先在单人战役中验证，并遵守游戏规则及房间约定。
