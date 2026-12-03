@@ -1,7 +1,7 @@
 {
   "id": "DirectTargetCast",
   "name": "效果牌与技能指向施放",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "author": "Glyceryl6",
   "description": "将单目标效果牌与主动技能直接指向合法目标施放。",
   "permissions": 7,
