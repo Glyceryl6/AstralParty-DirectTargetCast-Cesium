@@ -97,7 +97,8 @@ namespace DirectTargetCast.Features {
         private void HideCardTarget() { _targeting.Clear(); _preview.Hide(); _cardVisual.HidePoint(); }
         private bool IsSameCardAction(UIHandCard_Button_Card item) => !item.isDisposed && !item.IsRelease &&
             item.CardData != null && ReferenceEquals(_native.View, _dragView) && _native.Sn == _dragSn &&
-            item.CardData.Guid == _dragGuid && _native.Cards != null && _native.Cards.Contains(item);
+            item.CardData.Guid == _dragGuid && _native.Cards != null && _native.Cards.Contains(item) &&
+            _native.Logic?.action?.playerAction == PlayerActionEnum.CARD && _native.Room != null && !_native.Room._finishSn.Contains(_dragSn);
 
         private void CaptureHandBounds() {
             // container_Card may span the whole screen. The real hand is the rendered card fan,
