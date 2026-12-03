@@ -1,0 +1,33 @@
+<Project>
+  <!-- Build-time string avoids manifest resource stream support differences in HybridCLR. -->
+  <UsingTask TaskName="GeneratePointCastRules" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <SourceFile ParameterType="System.String" Required="true" />
+      <OutputFile ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System" />
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Text" />
+      <Using Namespace="System.Globalization" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        string json = File.ReadAllText(SourceFile, Encoding.UTF8);
+        var code = new StringBuilder("// Generated from target_rules.json. Do not edit.\nnamespace PointCast.Features { internal static class CompiledRules { internal const string Json = \"");
+        foreach (char c in json) {
+            if (c >= ' ' && c <= '~' && c != '\\' && c != '"') code.Append(c);
+            else code.Append("\\u").Append(((int)c).ToString("X4", CultureInfo.InvariantCulture));
+        }
+        code.Append("\"; } }\n");
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(OutputFile)));
+        File.WriteAllText(OutputFile, code.ToString(), new UTF8Encoding(false));
+      ]]></Code>
+    </Task>
+  </UsingTask>
+  <Target Name="CompilePointCastRules" BeforeTargets="CoreCompile">
+    <GeneratePointCastRules SourceFile="$(MSBuildProjectDirectory)/Resources/target_rules.json" OutputFile="$(IntermediateOutputPath)CompiledRules.g.cs" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)CompiledRules.g.cs" />
+      <FileWrites Include="$(IntermediateOutputPath)CompiledRules.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

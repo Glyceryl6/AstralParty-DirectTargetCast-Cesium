@@ -1,0 +1,57 @@
+using System;
+using CesiumLoader.SDK.Inputs;
+using CesiumLoader.SDK.Logging;
+using FairyGUI;
+using UI;
+using UnityEngine;
+
+namespace PointCast.Features {
+    internal sealed partial class AimService : IDisposable {
+        private readonly NativeContext _native = new NativeContext();
+        private readonly Targeting _targeting = new Targeting();
+        private readonly TargetRules _rules;
+        private bool _cardsEnabled, _skillsEnabled, _disposed;
+        private KeyCode _shortcut;
+        private long _attempted, _roomId, _roomTime;
+        private UIHandCardPanel? _attachedView;
+        private bool _cardFault, _skillFault;
+        internal AimService(TargetRules rules) { _rules = rules; }
+        internal void Configure(bool cards, bool skills, KeyCode shortcut) {
+            if (!cards) ClearCards();
+            if (!skills || shortcut != _shortcut) ClearSkillAim();
+            if (!skills) RemoveSkillButton();
+            _cardsEnabled = cards; _skillsEnabled = skills; _shortcut = shortcut;
+        }
+        internal void Tick() {
+            if (_disposed) return;
+            ReleaseCardDragLock();
+            if (_cardFault && _boundCards.Count > 0) ClearCards();
+            if (_skillFault && _skillButton != null) RemoveSkillButton();
+            if (!_native.Refresh()) { Detach(); return; }
+            if (_roomId != _native.Room!.Id || _roomTime != _native.Room.CreateTime) {
+                Detach(); _roomId = _native.Room.Id; _roomTime = _native.Room.CreateTime; _attempted = 0;
+            }
+            if (!ReferenceEquals(_attachedView, _native.View)) { Detach(); _attachedView = _native.View; }
+            if (_cardsEnabled && !_cardFault) {
+                try { TickCards(); } catch (Exception ex) { FailCard(ex); }
+            }
+            if (_skillsEnabled && !_skillFault) {
+                try { TickSkills(); } catch (Exception ex) { FailSkill(ex); }
+            }
+        }
+        private void FailCard(Exception ex) {
+            _cardFault = true;
+            SdkLog.Warn("PointCast", "效果牌快捷施放已暂停，请手动操作：" + ex.Message);
+            // A retained drag-end callback must stay locked until dispatch has finished.
+            CancelCardAim();
+        }
+        private void FailSkill(Exception ex) {
+            _skillFault = true;
+            SdkLog.Warn("PointCast", "技能快捷施放已暂停，请手动操作：" + ex.Message);
+            ClearSkillAim();
+            if (_skillButton != null && !_skillButton.isDisposed) _skillButton.visible = false;
+        }
+        private void Detach() { ClearCards(); RemoveSkillButton(); ClearSkillAim(); _attachedView = null; }
+        public void Dispose() { if (_disposed) return; _disposed = true; Detach(); }
+    }
+}

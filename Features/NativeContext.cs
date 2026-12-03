@@ -1,0 +1,86 @@
+using System;
+using System.Collections.Generic;
+using System.Reflection;
+using Core;
+using Core.Mark;
+using Core.Scene;
+using GameLogic;
+using Google.Protobuf.Collections;
+using Tools;
+using UI;
+
+namespace PointCast.Features {
+    internal sealed class NativeContext {
+        private const BindingFlags PrivateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
+        private readonly FieldInfo _panels = typeof(UIManager).GetField("_cachedPanelDict", PrivateInstance) ?? throw new MissingFieldException("UIManager._cachedPanelDict");
+        private readonly FieldInfo _cards = typeof(HandCardPanel).GetField("cardItemList", PrivateInstance) ?? throw new MissingFieldException("HandCardPanel.cardItemList");
+        private readonly FieldInfo _removed = typeof(HandCardPanel).GetField("removeCardItemList", PrivateInstance) ?? throw new MissingFieldException("HandCardPanel.removeCardItemList");
+        private readonly MethodInfo _forbid = typeof(HandCardPanel).GetMethod("ForbidOperate", PrivateInstance) ?? throw new MissingMethodException("HandCardPanel.ForbidOperate");
+        private readonly MethodInfo _zoom = typeof(HandCardPanel).GetMethod("LookCardByZoom", PrivateInstance) ?? throw new MissingMethodException("HandCardPanel.LookCardByZoom");
+        private readonly MethodInfo _cardTargets = typeof(Card).GetMethod("GetTargetPlayers", PrivateInstance) ?? throw new MissingMethodException("Card.GetTargetPlayers");
+        private readonly Dictionary<Type, MethodInfo?> _skillMethods = new Dictionary<Type, MethodInfo?>();
+        internal HandCardPanel? Panel;
+        internal UIHandCardPanel? View;
+        internal List<UIHandCard_Button_Card>? Cards;
+        internal List<UIHandCard_Button_Card>? Removed;
+        internal GameLogicManager? Logic;
+        internal BattlePlayerData? Self;
+        internal RoomInfo? Room;
+        internal long Sn => Logic?.action?.CardSN ?? 0L;
+
+        internal bool Refresh() {
+            Panel = null; View = null; Cards = null; Removed = null; Logic = null; Self = null; Room = null;
+            if (!SimpleSingletonProvider<Core.Scene.SceneManager>.hasInstance ||
+                SimpleSingletonProvider<Core.Scene.SceneManager>.inst.currentType?.Value != SceneType.Battle ||
+                !SimpleSingletonProvider<GameLogicManager>.hasInstance || !UIManager.hasInstance) return false;
+            var logic = SimpleSingletonProvider<GameLogicManager>.inst;
+            var room = logic.room?.curRoomInfo;
+            if (room?.info == null || logic.room.roomController.roomStateType != RoomStateType.RUNNING ||
+                logic.replay?.Session == null || logic.replay.Session.IsReplay || logic.watch == null || logic.watch.PlayerIsWatcher() ||
+                logic.battle == null || !logic.battle.clientFinishReady || logic.account == null ||
+                (!room.IsPVE() && !room.IsCampaign()) || room.MapType == 2 || room.MapType == 10) return false;
+            var self = logic.battle.GetSelfPlayerData();
+            if (self?.player == null || self.characterType != CharacterType.Hero || self.player.Id != logic.account.GetPlayerID() || self.CharacterInst == null) return false;
+            if (!(_panels.GetValue(UIManager.inst) is Dictionary<UIPanelType, IBasePanel> dict) ||
+                !dict.TryGetValue(UIPanelType.HandCard, out var p) || !(p is HandCardPanel panel) || !panel.IsOpen()) return false;
+            var view = panel.UIObject;
+            if (view == null || view.isDisposed || !view.onStage || !view.visible) return false;
+            var cards = _cards.GetValue(panel) as List<UIHandCard_Button_Card>;
+            var removed = _removed.GetValue(panel) as List<UIHandCard_Button_Card>;
+            if (cards == null || removed == null) return false;
+            Panel = panel; View = view; Cards = cards; Removed = removed; Logic = logic; Self = self; Room = room;
+            return true;
+        }
+
+        internal bool CanAct(long attempted) {
+            if (View == null || Logic?.action == null || Self?.Property == null || Room == null ||
+                Self.Property.HP.Value <= 0 || Logic.action.playerAction != PlayerActionEnum.CARD ||
+                Sn == 0L || Sn == attempted || Room._finishSn.Contains(Sn) || !View.container_Card.touchable ||
+                MarkInputConsume.IsConsumed() || BattleSceneController.inst == null || BattleSceneController.inst.MarkManager == null ||
+                BattleSceneController.inst.MarkManager.IsActive || FairyGUI.GRoot.inst.hasModalWindow || FairyGUI.GRoot.inst.modalWaiting || FairyGUI.GRoot.inst.hasAnyPopup ||
+                UIManager.inst.cardWindow.isShowing || UIManager.inst.battleSelectMonster.isShowing) return false;
+            return Room.IsCampaign() || OperationTimer.GetOperateTimer(Sn) != null;
+        }
+        internal RepeatedField<long>? CardTargets(Card card) => _cardTargets.Invoke(card, null) as RepeatedField<long>;
+        internal RepeatedField<long>? SkillTargets(Skill skill) {
+            Type type = skill.GetType();
+            if (!_skillMethods.TryGetValue(type, out var method)) {
+                // Only a verified target-selection method; never invoke SkillReleaseAction here.
+                method = type.GetMethod("GetTargetPlayers", PrivateInstance | BindingFlags.Public, null, Type.EmptyTypes, null);
+                _skillMethods.Add(type, method);
+            }
+            return method?.Invoke(skill, null) as RepeatedField<long>;
+        }
+        internal void Forbid() => _forbid.Invoke(Panel, null);
+        // Recover only when no native send was attempted and the action is still the same.
+        internal void RecoverBeforeSend(long sn) {
+            if (Logic?.action == null || Room == null || Sn != sn || Room._finishSn.Contains(sn)) return;
+            Logic.card.signal.resetCardList.Dispatch();
+        }
+        internal void MoveUsedCard(UIHandCard_Button_Card card) {
+            if (!Cards!.Remove(card)) throw new InvalidOperationException("卡牌已经离开手牌栏");
+            if (!Removed!.Contains(card)) Removed.Add(card);
+            _zoom.Invoke(Panel, new object[] { false });
+        }
+    }
+}
