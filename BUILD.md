@@ -1,4 +1,4 @@
-# 构建与维护 / DirectTargetCast 1.2.1
+# 构建与维护 / DirectTargetCast 1.2.2
 
 ## 构建
 
