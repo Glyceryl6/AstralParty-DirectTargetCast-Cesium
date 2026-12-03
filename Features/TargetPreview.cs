@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Text;
 using CesiumLoader.SDK.Logging;
 using Core;
 using FairyGUI;
@@ -22,19 +24,24 @@ namespace DirectTargetCast.Features {
                 if (!EnsurePreview()) return;
                 string targetName = CharacterHandle.GetCharacterName(target.player.characterConfig.Id, target.characterType);
                 if (target.characterType == CharacterType.Monster) targetName += " (" + target.player.Hero.MonsterIndex + ")";
-                else {
+                string formattedTarget = PlainName(string.IsNullOrWhiteSpace(targetName) ? targetId.ToString() : targetName);
+                if (target.characterType != CharacterType.Monster) {
                     string nick = target.player.GetNick();
-                    if (!string.IsNullOrWhiteSpace(nick)) targetName = nick;
+                    if (!string.IsNullOrWhiteSpace(nick)) {
+                        string formattedNick = FormatNickname(nick, out bool hasText);
+                        if (hasText) formattedTarget = formattedNick;
+                    }
                 }
-                if (string.IsNullOrWhiteSpace(targetName)) targetName = targetId.ToString();
                 string actionName = nameId.GetLocal(nameType);
                 if (string.IsNullOrWhiteSpace(actionName)) actionName = actionId.ToString();
-                string red = "[color=#FF6060]" + PlainName(targetName) + "[/color]";
+                // Red is the default target color. An explicitly colored player nickname
+                // may override it locally; all nickname tags are closed before the green action.
+                string red = "[color=#FF6060]" + formattedTarget + "[/color]";
                 string green = "[color=#72EB86]" + PlainName(actionName) + "[/color]";
                 string text = GameSettings.GetDataForLanguage(
-                    $"Use {green} on {red}", $"{red} に {green} を使用", $"给{red}使用{green}",
-                    $"對{red}使用{green}", $"{red}에게 {green} 사용");
-                if (string.IsNullOrEmpty(text)) text = $"给{red}使用{green}";
+                    $"Use {green} on {red}", $"{red} に {green} を使用", $"给 {red} 使用 {green}",
+                    $"對 {red} 使用 {green}", $"{red}에게 {green} 사용");
+                if (string.IsNullOrEmpty(text)) text = $"给 {red} 使用 {green}";
                 Show(text, aimPoint);
             } catch (Exception ex) {
                 _fault = true;
@@ -43,10 +50,97 @@ namespace DirectTargetCast.Features {
             }
         }
         private string PlainName(string name) {
-            string value = name.Replace('[', '［').Replace(']', '］').Replace('\r', ' ').Replace('\n', ' ').Replace('\t', ' ');
-            // This game's basic GTextField XML-encodes input before UBB; GRichTextField doesn't.
-            // Escape untrusted nicknames exactly once for whichever class the package uses.
+            string value = name.Replace('[', '［').Replace(']', '］').Replace('\\', '＼')
+                .Replace('\r', ' ').Replace('\n', ' ').Replace('\t', ' ');
+            // Basic GTextField XML-encodes text before UBB; GRichTextField does not.
+            // Only literal text is escaped. Validated formatting tags stay in UBB syntax.
             return _label is GRichTextField ? XMLUtils.EncodeString(value) : value;
+        }
+        private string FormatNickname(string nick, out bool hasText) {
+            var result = new StringBuilder(nick.Length);
+            var openTags = new List<string>();
+            hasText = false;
+            int pos = 0;
+            while (pos < nick.Length) {
+                int begin = nick.IndexOf('[', pos);
+                if (begin < 0) { AppendLiteral(result, nick.Substring(pos), ref hasText); break; }
+                if (begin > pos) AppendLiteral(result, nick.Substring(pos, begin - pos), ref hasText);
+                int end = nick.IndexOf(']', begin + 1);
+                if (end < 0) { AppendLiteral(result, nick.Substring(begin), ref hasText); break; }
+                // Respect escaped brackets as literal text, never as injected formatting.
+                if (begin > 0 && nick[begin - 1] == '\\') {
+                    AppendLiteral(result, nick.Substring(begin, end - begin + 1), ref hasText);
+                    pos = end + 1; continue;
+                }
+                string token = nick.Substring(begin + 1, end - begin - 1);
+                bool closing = token.StartsWith("/", StringComparison.Ordinal);
+                if (closing) token = token.Substring(1);
+                int equals = token.IndexOf('=');
+                string tag = (equals < 0 ? token : token.Substring(0, equals)).ToLowerInvariant();
+                string attr = equals < 0 ? "" : token.Substring(equals + 1);
+                pos = end + 1;
+                // The local HUD is not a chat renderer. Do not allow nicknames to create
+                // hyperlinks, images or change the HUD layout/font resource.
+                if (tag == "img") {
+                    if (!closing) {
+                        int close = nick.IndexOf("[/img]", pos, StringComparison.OrdinalIgnoreCase);
+                        if (close >= 0) pos = close + 6;
+                    }
+                    continue;
+                }
+                if (tag == "url" || tag == "align" || tag == "font") continue;
+                bool simple = tag == "b" || tag == "i" || tag == "u" || tag == "strike" || tag == "sup" || tag == "sub";
+                if (!simple && tag != "color" && tag != "size") {
+                    AppendLiteral(result, nick.Substring(begin, end - begin + 1), ref hasText);
+                    continue;
+                }
+                if (closing) {
+                    if (openTags.Count == 0) continue;
+                    string last = openTags[openTags.Count - 1];
+                    if (last != tag && last != "!" + tag) continue;
+                    openTags.RemoveAt(openTags.Count - 1);
+                    if (last == tag) result.Append("[/").Append(tag).Append(']');
+                    continue;
+                }
+                string? opening = simple && equals < 0 ? "[" + tag + "]" : null;
+                if (tag == "color") {
+                    string? color = SafeColors(attr);
+                    if (color != null) opening = "[color=" + color + "]";
+                } else if (tag == "size" && int.TryParse(attr, out int size)) {
+                    // Preserve sensible font-size styling, but not a size that makes the
+                    // entire target unreadable or forces the stock HUD to shrink severely.
+                    int normal = Math.Max(1, _label!.textFormat.size);
+                    size = Math.Max(Math.Max(1, normal * 4 / 5), Math.Min(size, Math.Max(normal, normal * 6 / 5)));
+                    opening = "[size=" + size + "]";
+                }
+                // Track invalid recognized opening tags too, so their closing tags cannot
+                // terminate a valid outer tag of the same name.
+                openTags.Add(opening == null ? "!" + tag : tag);
+                if (opening != null) result.Append(opening);
+            }
+            for (int i = openTags.Count - 1; i >= 0; i--)
+                if (openTags[i][0] != '!') result.Append("[/").Append(openTags[i]).Append(']');
+            return result.ToString();
+        }
+        private void AppendLiteral(StringBuilder result, string text, ref bool hasText) {
+            if (!string.IsNullOrWhiteSpace(text)) hasText = true;
+            result.Append(PlainName(text));
+        }
+        private static string? SafeColors(string value) {
+            // The game's HtmlParser supports 1–4 comma-separated colors. Its 8-digit
+            // notation is ARGB; normalize to opaque RGB to keep nicknames legible.
+            string[] colors = value.Split(',');
+            if (colors.Length < 1 || colors.Length > 4) return null;
+            for (int i = 0; i < colors.Length; i++) {
+                string c = colors[i].Trim();
+                if ((c.Length != 7 && c.Length != 9) || c[0] != '#') return null;
+                for (int j = 1; j < c.Length; j++) {
+                    char h = c[j];
+                    if (!(h >= '0' && h <= '9') && !(h >= 'a' && h <= 'f') && !(h >= 'A' && h <= 'F')) return null;
+                }
+                colors[i] = c.Length == 9 ? "#" + c.Substring(3) : c;
+            }
+            return string.Join(",", colors);
         }
         private bool EnsurePreview() {
             var root = GRoot.inst;
