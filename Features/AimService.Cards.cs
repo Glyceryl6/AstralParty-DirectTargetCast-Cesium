@@ -90,7 +90,7 @@ namespace DirectTargetCast.Features {
             var targets = _native.CardTargets(action!);
             if (targets == null || InHand(Stage.inst.touchPosition)) { HideCardTarget(); return; }
             long target = _targeting.DetectCard(_native, rule!.Kind, targets, item, true, out var point);
-            _preview.Update(_native, target, item._config.NameID, UIStringType.Card, item._config.Id, point);
+            _preview.Update(_native, target, item._config.NameID, UIStringType.Card, item._config.Id, point, showMonsterInfo: true);
         }
         private void HideCardTarget() { _targeting.Clear(); _preview.Hide(); }
         private bool IsSameCardAction(UIHandCard_Button_Card item) => !item.isDisposed && !item.IsRelease &&

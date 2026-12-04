@@ -14,14 +14,16 @@ namespace DirectTargetCast.Features {
         private UIExpression_Com_Preview? _hud;
         private GTextField? _label;
         private string? _lastText;
+        private readonly MonsterTargetInfoPreview _monsterInfo = new MonsterTargetInfoPreview();
         private bool _fault;
 
-        internal void Update(NativeContext native, long targetId, int nameId, UIStringType nameType, int actionId, Vector2? aimPoint = null) {
+        internal void Update(NativeContext native, long targetId, int nameId, UIStringType nameType, int actionId,
+            Vector2? aimPoint = null, bool showMonsterInfo = false) {
             if (targetId == 0 || _fault) { Hide(); return; }
             try {
                 var target = native.Logic?.battle.GetPlayerDataById(targetId);
                 if (target?.player == null) { Hide(); return; }
-                if (!EnsurePreview()) return;
+                if (!EnsurePreview()) { _monsterInfo.Hide(); return; }
                 string targetName = CharacterHandle.GetCharacterName(target.player.characterConfig.Id, target.characterType);
                 if (target.characterType == CharacterType.Monster) targetName += " (" + target.player.Hero.MonsterIndex + ")";
                 string formattedTarget = PlainName(string.IsNullOrWhiteSpace(targetName) ? targetId.ToString() : targetName);
@@ -42,7 +44,9 @@ namespace DirectTargetCast.Features {
                     $"Use {green} on {red}", $"{red} に {green} を使用", $"给 {red} 使用 {green}",
                     $"對 {red} 使用 {green}", $"{red}에게 {green} 사용");
                 if (string.IsNullOrEmpty(text)) text = $"给 {red} 使用 {green}";
-                Show(text, aimPoint);
+                bool hasMonsterInfo = showMonsterInfo && target.characterType == CharacterType.Monster && _monsterInfo.Update(target);
+                if (!hasMonsterInfo) _monsterInfo.Hide();
+                Show(text, aimPoint, hasMonsterInfo);
             } catch (Exception ex) {
                 _fault = true;
                 try { Dispose(); } catch (Exception) { }
@@ -161,31 +165,48 @@ namespace DirectTargetCast.Features {
             root.AddChild(_hud);
             return true;
         }
-        private void Show(string text, Vector2? aimPoint) {
+        private void Show(string text, Vector2? aimPoint, bool showMonsterInfo) {
             var root = GRoot.inst;
             if (_lastText != text) {
                 _label!.text = text;
                 _lastText = text;
             }
-            // Preserve package geometry, including the rounded frame. Only scale the whole
-            // component down if the available screen is smaller than its native size.
-            float scale = Mathf.Min(1f, Mathf.Min((root.width - 8f) / Mathf.Max(1f, _hud!.width),
+            // Keep the stock rounded tip intact. The monster row is stacked immediately above it.
+            float hudScale = Mathf.Min(1f, Mathf.Min((root.width - 8f) / Mathf.Max(1f, _hud!.width),
                 (root.height - 8f) / Mathf.Max(1f, _hud.height)));
-            _hud.SetScale(scale, scale);
-            float width = _hud.width * scale, height = _hud.height * scale;
+            _hud.SetScale(hudScale, hudScale);
+            float hudWidth = _hud.width * hudScale;
+            float hudHeight = _hud.height * hudScale;
+            Vector2 infoSize = showMonsterInfo
+                ? _monsterInfo.Measure(Mathf.Max(1f, root.width - 8f), Mathf.Max(1f, root.height - hudHeight - 20f))
+                : Vector2.zero;
+            float infoGap = infoSize.y > 0f ? 8f : 0f;
+            float stackHeight = infoSize.y + infoGap + hudHeight;
             var cursor = root.GlobalToLocal(aimPoint ?? Stage.inst.touchPosition);
-            float x = Mathf.Clamp(cursor.x - width * .5f, 4f, Mathf.Max(4f, root.width - width - 4f));
-            float y = cursor.y - height - 28f;
-            if (y < 4f) y = cursor.y + 28f;
-            y = Mathf.Clamp(y, 4f, Mathf.Max(4f, root.height - height - 4f));
-            var currentTopLeft = root.GlobalToLocal(Targeting.ScreenPoint(_hud, 0, 0));
-            _hud.SetXY(_hud.x + x - currentTopLeft.x, _hud.y + y - currentTopLeft.y);
+            float hudX = Mathf.Clamp(cursor.x - hudWidth * .5f, 4f, Mathf.Max(4f, root.width - hudWidth - 4f));
+            float desiredHudY = cursor.y - hudHeight - 28f;
+            if (desiredHudY < 4f || (infoSize.y > 0f && desiredHudY - infoGap - infoSize.y < 4f))
+                desiredHudY = cursor.y + 28f;
+            float stackBottom = Mathf.Clamp(desiredHudY + hudHeight, stackHeight + 4f, Mathf.Max(stackHeight + 4f, root.height - 4f));
+            float hudY = stackBottom - hudHeight;
+            var currentTopLeft = root.GlobalToLocal(Targeting.ScreenPoint(_hud, 0f, 0f));
+            _hud.SetXY(_hud.x + hudX - currentTopLeft.x, _hud.y + hudY - currentTopLeft.y);
             _hud.visible = true;
+            if (infoSize.y > 0f) {
+                float infoX = Mathf.Clamp(hudX + (hudWidth - infoSize.x) * .5f, 4f, Mathf.Max(4f, root.width - infoSize.x - 4f));
+                _monsterInfo.Place(new Vector2(infoX, hudY - infoGap - infoSize.y));
+            } else {
+                _monsterInfo.Hide();
+            }
         }
-        internal void Hide() { if (_hud != null && !_hud.isDisposed) _hud.visible = false; }
+        internal void Hide() {
+            if (_hud != null && !_hud.isDisposed) _hud.visible = false;
+            _monsterInfo.Hide();
+        }
         public void Dispose() {
             var hud = _hud;
             _hud = null; _label = null; _lastText = null;
+            _monsterInfo.Dispose();
             if (hud != null && !hud.isDisposed) { hud.RemoveFromParent(); hud.Dispose(); }
         }
     }
