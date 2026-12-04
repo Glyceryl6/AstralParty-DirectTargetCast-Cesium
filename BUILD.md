@@ -1,4 +1,4 @@
-# 构建与维护 / DirectTargetCast 1.3.1
+# 构建与维护 / DirectTargetCast 1.3.2
 
 ## 构建
 
@@ -13,14 +13,14 @@ dotnet build .\DirectTargetCast.csproj -c Release
 ## 依据与边界
 
 - CesiumLoader 官方： https://github.com/higashitaniyume/CesiumLoader ，CHANGELOG 4.1.14 (2026-12-02)，`docs/SDK-Overview.md`、`docs/SDK-InputAndCursor.md`、`docs/SDK-ConfigAndMetadata.md`。SDK 输入接口继续使用 4.1.14 的 `InputService`。
-- 游戏依据：用户提供的 `AstralParty.Runtime(6).zip` 中 `UI/HandCardPanel.cs`、`UI/UIHandCard_Button_Card.cs`、`UI/UIBattleInfo_Com_Player.cs`、`UI/BattleSelectMonsterWindow.cs`、`GameLogic/Card.cs`、`GameLogic/CardLogic.cs`、`GameLogic/Skill.cs` 及各具体 Card_/Skill_ 实现；`Core.Mark/MarkDetectionSystem.cs`、`UI/ExpressionWindow.cs`、`UI/UIExpression_Com_Preview.cs`、`UI/GameObjectManager.cs`、`Core.Unit/CharacterAnimator.cs`、`FairyGUI/EventBridge.cs`、`FairyGUI/Stage.cs`。
+- 游戏依据：用户提供的 `AstralParty.Runtime(6).zip` 中 `UI/HandCardPanel.cs`、`UI/UIHandCard_Button_Card.cs`、`UI/UIBattleInfo_Com_Player.cs`、`UI/BattleSelectMonsterWindow.cs`、`GameLogic/Card.cs`、`GameLogic/CardLogic.cs`、`GameLogic/Skill.cs`、`CardInfoConfigure.cs`、`CardType.cs`、`CardTargetType.cs` 及各具体 Card_/Skill_ 实现；`Core.Mark/MarkDetectionSystem.cs`、`UI/ExpressionWindow.cs`、`UI/UIExpression_Com_Preview.cs`、`UI/GameObjectManager.cs`、`Core.Unit/CharacterAnimator.cs`、`FairyGUI/EventBridge.cs`、`FairyGUI/Stage.cs`。
 - `Features/NativeContext.cs` 只接入已存在的手牌面板、卡牌数据、原版候选目标方法、操作锁和卡牌移除列表。使用正常 CardLogic/Skill 请求，不自己构造网络协议、不清除已完成流水号、不绕过服务器规则。私有成员访问可能因 HybridCLR 或游戏更新失效。
 - `HandCardPanel.DragStartEvent` 将 `launchHotZone` 切到 1。捕获阶段记录卡牌、面板、流水号及实际手牌范围，普通回调追加在原版回调后，立即切回 0；同时暂时隐藏释放区的显示与命中，不改其原始尺寸。`CardAimVisual` 将卡图透明度临时设为原值的 82%，保留 `effectGuide`（游戏加载 22 号特效的 GGraph），不额外绘制瞄准标志。先以 `Stage.inst.touchPosition` / `Input.mousePosition` 检测鼠标指针，命中合法目标即返回；否则以 `com_Card.LocalToGlobal` 转换后的四个实际角为命中点，旋转和缩放后的卡图仍按实际角检测；多个角命中合法目标时，最靠近鼠标的命中角优先，等距时按左上、右上、左下、右下的固定顺序。
 - 命中时短暂将手牌面板从 FairyGUI 命中检测中排除，再恢复其输入属性；行动列表使用实际四个玩家组件，世界射线将每个角转换为 Unity 的左下角屏幕坐标，高亮与松手使用相同的鼠标优先、四角后备规则。技能使用原版标记系统的 `GRoot.inst.touchTarget` 和 `Input.mousePosition`，不再将原版标记所属的全屏窗口误当作遮挡；仍排除操作按钮及其他交互窗口。地图优先查找原版 `IMarkTarget`，对嵌套碰撞体尝试查找父级角色组件，再验证目标仍属于原版合法名单。鼠标返回手牌区域仍优先取消。原版 `battlePreMonster` 是只读预览弹窗，若 popup stack 中只有它才关闭/忽略；其他弹窗仍阻止快捷施放。该识别依赖 `_popupStack`，无法读取时保守退回。
 - 仅在真正松开鼠标左键后处理；原版 `DragEnd` 根据卡牌原点及释放区矩形（不是鼠标位置）判断是否使用。合法目标时 retain 原版 onDragEnd 并走原版请求；无目标则将卡牌原点移入原版释放区后交回原版回调，返回手牌栏则移至释放区外取消。原操作失效时不允许拖动触发新操作。临时的透明度、显示和命中状态在结束、取消、故障或离开场景时还原。
 - 技能指向施放直接绑定原版 `UIHandCard_Com_Skill.btn_Skill`。单击按钮进入瞄准，再单击合法目标施放；按住拖向目标则在松开时施放。通过 `Stage.onTouchEnd` 区分按钮初次点击与目标确认点击，拦截原版 `onClick`，避免原版选择窗口抢先打开。未命中合法目标时取消，不回退到原版选择窗口。原版 `KeyboardType.Skill` 和 Mod 自定义快捷键也会进入瞄准。成功施放时由原版 `ForbidOperate` 接管按钮锁，使用 `Skill.RequestReleaseSkillBySelectTarget` 发送原版请求。
 - 对规则表中适配的当前技能，在原版按钮文字左侧添加原版标记菜单的 `image_HP` 或 `image_Attack`，并加宽按钮。玩家目标使用治疗图标，怪物/敌方目标使用攻击图标；PvP 只显示攻击图标，不启用直接施放。图标只在支持的技能 ID 上显示，离开适用场景或关闭功能时恢复原版按钮尺寸和文字位置。
-- 地块目标规则位于 `landCards`。`CardTargetType.Land` 与具体 `CardAction` 必须同时匹配。当前适配 `Card_20004`、`Card_20010`、`Card_20018`、`Card_20033`、`Card_21020` 以及 `Card_Building` 的 `21026`–`21031`。前五种沿用参数中的范围与 `CardAddDistance`，建筑牌沿用原版的无限范围和空建筑位检查。目标数量不是 1 的卡牌不拦截，继续走原版多地块选择流程。
+- 卡牌目标类型不再维护 ID 清单。运行时直接读取 `UIHandCard_Button_Card._config`（`CardInfoConfigure`）：`CardType.Effect + CardTargetType.Target` 表示玩家/怪物目标牌，按 `IsContainPlayer` / `IsContainMonster` 组合为 `Player`、`Monster` 或 `Enemy`；候选对象仍由原版 `Card.GetTargetPlayers()` 返回，阵营、存活状态、距离等限制不由 Mod 重算。`CardType.Effect + CardTargetType.Land` 表示普通地块效果牌，当前原版实现均以 `Params[0]` 作为范围，并叠加 `CardAddDistance`；`CardType.Build` 且动作继承 `Card_Building` 表示建筑牌，固定选择一个空建筑位，范围为无限（`-1`），不叠加 `CardAddDistance`。普通地块牌与建筑牌因此不会再混用同一规则类型。按当前热更新源码及已核对的卡牌配置，适配范围内均为单目标；20007 在 PvP 需要选择两名玩家时仍保留原版流程。若未来新增多地块卡牌，应先核对其 `CardAction` 的目标数量，再决定是否允许直接施放。
 - 地块瞄准通过 `MapLand` 射线找到 `UnitLand`，距离由 `LandManager.CheckDistance` 检查，建筑牌由 `LandBuildingManager` 检查可用槽位。高亮直接调用 `PlatformFrame.OnMarkHoverEnter/Exit`，建筑牌复用 `Card_Building.ShowLandBuildingPreview/HideLandBuildingPreview`。命中后仍调用原版 `CardLogic.RequestUseEffectCardC2S`，建筑牌同时提交原版建筑槽 ID 列表，不自行构造协议。
 - 效果牌指向怪物时，`MonsterTargetInfoPreview` 创建独立 `UIButton_MonsterItem`，通过反射调用 `BattleMonsterWindow.RefreshMonsterItem(item, target, true)`，复用原版怪物选择行的生命、攻击、防御、状态和 Buff 显示。信息行现在作为原版 `UIExpression_Com_Preview` 的子组件，提示框背景同步扩大，确保信息和施放文字都位于同一圆角外框内。递归关闭所有子控件的输入，每 6 帧更新一次数据；预览失败只停用信息面板，不影响卡牌施放。
 
@@ -33,11 +33,11 @@ dotnet build .\DirectTargetCast.csproj -c Release
 
 `Resources/target_rules.json` 被作为内嵌资源，并在构建时转成编译字符串，避免运行时读取清单流的兼容风险。
 
-- `cards` 键为实际效果牌 ID；`skills` 键为实际主动技能 ID（不是角色 ID，因普通、潜能以及特殊版本可能不同）。
-- `target` 为 `player`、`monster`，技能还支持 `enemy`（原版候选中的敌方玩家或怪物，采用攻击图标及怪物窗口的请求后状态处理）。`countParam: -1` 表示原版固定选择 1 个目标；非负整数表示目标数量取自 `config.Params` / `skillConfig.Params` 的指定索引。只有实际数量为 1 时才启用。
-- 目前规则表包含 31 个玩家/怪物目标效果牌 ID、11 个地块目标效果牌 ID、29 个技能 ID，均从原版目标选择调用整理。保留原版数量参数的防御性校验；20007 在需要两个玩家时不进行直接施放。PvP 不启用直接施放，仅为已适配技能显示攻击图标。
-- 新增 ID 前核对实际 `CardAction` / `SkillReleaseAction`、`GetTargetPlayers` 及选择后的确认逻辑；只有简单目标选择才能直接走现有请求。禁止加入多目标、多阶段、选卡、额外选择的实现；规则表不能用来放宽距离或目标条件。
-- 例：角色 120 的 `12001` 原版选择玩家，`12002` 原版选择怪物；分别列入两类。`21018`、`21019` 只有自身 ID 作为实际可使用手牌时才走直接选择；外层抉择卡仍走原版流程。`12701`、`30701`、`30702` 使用原版敌方候选，后两者的目标选择方法在父类 `Skill_307`。`11801`、`11802`、`30302` 有额外选牌流程，`11102` 选择召唤物而非玩家/怪物，均不直接施放。
+- `Resources/target_rules.json` 现在只保存 `skills`。卡牌不再逐个登记 ID：目标玩家/怪物、普通地块效果牌和建筑牌均通过 `CardInfoConfigure.CardType`、`CardTargetType` 及目标包含标记在运行时识别。普通地块效果牌的 `Params[0]` 是范围；建筑牌通过 `CardType.Build` 与 `Card_Building` 动作识别，不受普通卡牌距离限制，但必须命中空建筑位。
+- `skills` 键为实际主动技能 ID（不是角色 ID，因普通、潜能以及临时技能可能不同）。`target` 为 `player`、`monster` 或 `enemy`（原版候选中的敌方玩家或怪物）；`countParam: -1` 表示原版固定选择 1 个目标；非负整数表示目标数量取自 `skillConfig.Params` 的指定索引。只有实际数量为 1 时才启用。
+- 技能暂时保留显式规则：`SkillInfoConfigure` 只有 `SkillType`（主动/被动）、参数、名称和表现等字段，没有目标类别或是否需要目标的字段；基类 `Skill` 也没有统一的目标选择方法。部分派生类虽然有私有 `GetTargetPlayers()`，但方法存在并不代表可直接施放，例如 `11801/11802` 后续还会进入选牌流程，`306` 系列则选择地块。因此不能仅凭反射发现该方法就自动启用。
+- 新增技能 ID 前核对实际 `SkillReleaseAction`、`GetTargetPlayers`、目标数量及选择后的确认逻辑；只有简单单目标选择才能直接走现有请求。禁止加入多目标、多阶段、选牌、额外选择或地块技能；规则表不能用来放宽距离或目标条件。
+- 例：角色 120 的 `12001` 原版选择玩家，`12002` 原版选择怪物；分别列入 `skills`。`12701`、`30701`、`30702` 使用原版敌方候选，后两者的目标选择方法在父类 `Skill_307`。`11801`、`11802`、`30302` 有额外选牌流程，`11102` 选择召唤物而非玩家/怪物，均不直接施放。
 
 ## 实机验收清单（待完成）
 
