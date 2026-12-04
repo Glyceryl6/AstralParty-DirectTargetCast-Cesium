@@ -57,6 +57,33 @@ namespace DirectTargetCast.Features {
             return true;
         }
 
+        internal bool TryGetSkillVisualContext(out UIHandCardPanel? view, out Skill? skill, out RoomInfo? room) {
+            view = null; skill = null; room = null;
+            if (!SimpleSingletonProvider<Core.Scene.SceneManager>.hasInstance ||
+                SimpleSingletonProvider<Core.Scene.SceneManager>.inst.currentType?.Value != SceneType.Battle ||
+                !SimpleSingletonProvider<GameLogicManager>.hasInstance || !UIManager.hasInstance) return false;
+
+            var logic = SimpleSingletonProvider<GameLogicManager>.inst;
+            var currentRoom = logic.room?.curRoomInfo;
+            if (currentRoom?.info == null || logic.room == null || logic.room.roomController == null || logic.room.roomController.roomStateType != RoomStateType.RUNNING ||
+                logic.replay?.Session == null || logic.replay.Session.IsReplay || logic.watch == null || logic.watch.PlayerIsWatcher() ||
+                logic.battle == null || !logic.battle.clientFinishReady || logic.account == null) return false;
+            if (!currentRoom.IsPVP() && !currentRoom.IsPVE() && !currentRoom.IsCampaign()) return false;
+
+            var self = logic.battle.GetSelfPlayerData();
+            if (self?.player == null || self.CharacterInst?.skill == null || self.player.Id != logic.account.GetPlayerID()) return false;
+            if (!(_panels.GetValue(UIManager.inst) is Dictionary<UIPanelType, IBasePanel> dict) ||
+                !dict.TryGetValue(UIPanelType.HandCard, out var panelObject) ||
+                !(panelObject is HandCardPanel panel) || !panel.IsOpen()) return false;
+            var panelView = panel.UIObject;
+            if (panelView == null || panelView.isDisposed || !panelView.onStage || !panelView.visible) return false;
+
+            view = panelView;
+            skill = self.CharacterInst.skill;
+            room = currentRoom;
+            return true;
+        }
+
         internal bool CanAct(long attempted, bool allowCardPreview = false) {
             if (View == null || Logic?.action == null || Self?.Property == null || Room == null ||
                 Self.Property.HP.Value <= 0 || Logic.action.playerAction != PlayerActionEnum.CARD ||

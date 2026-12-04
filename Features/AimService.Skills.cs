@@ -12,6 +12,13 @@ namespace DirectTargetCast.Features {
     internal sealed partial class AimService {
         // This is the game's original skill button. No additional button is created.
         private UIHandCard_Button_Skill? _skillButton;
+        private UIHandCard_Button_Skill? _visualSkillButton;
+        private GImage? _skillTargetIcon;
+        private bool _skillVisualCaptured;
+        private float _skillButtonWidth, _skillButtonHeight;
+        private float _skillUpWidth, _skillUpHeight, _skillDownWidth, _skillDownHeight;
+        private float _skillTextX, _skillTextY, _skillTextWidth, _skillTextHeight;
+
         private readonly SkillAimLine _line = new();
         private Skill? _aimSkill;
         private long _skillSn;
@@ -22,7 +29,12 @@ namespace DirectTargetCast.Features {
         private bool _unlockNativeClickPending;
         private int _unlockNativeClickFrame;
         private bool _lastHeld;
+        private bool _buttonPressPending;
+        private bool _buttonPressMoved;
+        private bool _buttonPressCancels;
+        private Vector2 _buttonPressOrigin;
         private int _lastShortcutFrame = -1;
+        private const float ButtonDragThreshold = 12f;
 
         private bool GetSkill(out Skill? skill, out TargetRule? rule) {
             skill = _native.Self?.CharacterInst?.skill;
@@ -40,6 +52,96 @@ namespace DirectTargetCast.Features {
                 (!recheck || skill.SkillUsable(_native.Self.player.Id));
         }
 
+        private void RefreshSkillButtonVisual() {
+            if (!_skillsEnabled || _skillFault ||
+                !_native.TryGetSkillVisualContext(out var view, out var skill, out var room) ||
+                view == null || skill == null || skill.skillConfig == null) {
+                RestoreSkillButtonVisual();
+                return;
+            }
+
+            var button = view.com_Skill.btn_Skill;
+            if (button == null || button.isDisposed || !button.onStage) {
+                RestoreSkillButtonVisual();
+                return;
+            }
+            if (!_rules.Skills.TryGetValue(skill.skillId, out var rule) || !rule.IsSingle(skill.skillConfig.Params) ||
+                skill.GetType().Name != "Skill_" + skill.skillId) {
+                RestoreSkillButtonVisual();
+                return;
+            }
+
+            if (!ReferenceEquals(_visualSkillButton, button)) RestoreSkillButtonVisual();
+            var menu = (UIManager.inst.expression?.contentPane as UIExpressionWindow)?.com_ChatMenu;
+            var texture = room!.IsPVP() ? menu?.image_Attack?.texture :
+                rule.Kind == TargetKind.Player ? menu?.image_HP?.texture : menu?.image_Attack?.texture;
+            if (texture == null) return; // The expression package may not be loaded yet; retry next frame.
+
+            CaptureSkillButtonVisual(button);
+            const float extraWidth = 34f;
+            const float iconSize = 20f;
+            const float iconLeft = 6f;
+            const float textGap = 30f;
+            float width = _skillButtonWidth + extraWidth;
+            button.SetSize(width, _skillButtonHeight);
+            if (button.di_Up != null) button.di_Up.SetSize(width, _skillUpHeight);
+            if (button.di_Down != null) button.di_Down.SetSize(width, _skillDownHeight);
+            if (button.txt_Name != null) {
+                button.txt_Name.SetXY(_skillTextX + textGap, _skillTextY);
+                button.txt_Name.SetSize(Mathf.Max(1f, _skillTextWidth), _skillTextHeight);
+            }
+
+            if (_skillTargetIcon == null || _skillTargetIcon.isDisposed) {
+                _skillTargetIcon = new GImage {
+                    name = "DirectTargetCastSkillTargetIcon",
+                    touchable = false
+                };
+                button.AddChild(_skillTargetIcon);
+            }
+            _skillTargetIcon.texture = texture;
+            _skillTargetIcon.color = new Color(0.28f, 0.24f, 0.18f, 1f);
+            _skillTargetIcon.SetSize(iconSize, iconSize);
+            _skillTargetIcon.SetXY(iconLeft, Mathf.Max(0f, (_skillButtonHeight - iconSize) * 0.5f));
+        }
+
+        private void CaptureSkillButtonVisual(UIHandCard_Button_Skill button) {
+            if (ReferenceEquals(_visualSkillButton, button) && _skillVisualCaptured) return;
+            _visualSkillButton = button;
+            _skillButtonWidth = button.width;
+            _skillButtonHeight = button.height;
+            _skillUpWidth = button.di_Up?.width ?? button.width;
+            _skillUpHeight = button.di_Up?.height ?? button.height;
+            _skillDownWidth = button.di_Down?.width ?? button.width;
+            _skillDownHeight = button.di_Down?.height ?? button.height;
+            _skillTextX = button.txt_Name?.x ?? 0f;
+            _skillTextY = button.txt_Name?.y ?? 0f;
+            _skillTextWidth = button.txt_Name?.width ?? button.width;
+            _skillTextHeight = button.txt_Name?.height ?? button.height;
+            _skillVisualCaptured = true;
+        }
+
+        private void RestoreSkillButtonVisual() {
+            var button = _visualSkillButton;
+            var icon = _skillTargetIcon;
+            _visualSkillButton = null;
+            _skillTargetIcon = null;
+            if (button != null && !button.isDisposed && _skillVisualCaptured) {
+                try {
+                    button.SetSize(_skillButtonWidth, _skillButtonHeight);
+                    if (button.di_Up != null) button.di_Up.SetSize(_skillUpWidth, _skillUpHeight);
+                    if (button.di_Down != null) button.di_Down.SetSize(_skillDownWidth, _skillDownHeight);
+                    if (button.txt_Name != null) {
+                        button.txt_Name.SetXY(_skillTextX, _skillTextY);
+                        button.txt_Name.SetSize(_skillTextWidth, _skillTextHeight);
+                    }
+                } catch (Exception) { }
+            }
+            if (icon != null && !icon.isDisposed) {
+                try { icon.RemoveFromParent(); icon.Dispose(); } catch (Exception) { }
+            }
+            _skillVisualCaptured = false;
+        }
+
         private void TickSkills() {
             TryUnlockNativeClick();
             if (!EnsureSkillHooks()) { ClearSkillAim(); return; }
@@ -50,6 +152,11 @@ namespace DirectTargetCast.Features {
                 InputService.IsKeyDown(KeyCode.Escape) || InputService.IsMouseButtonPressed(1))) ClearSkillAim();
 
             bool held = InputService.IsMouseButtonHeld(0);
+            if (_buttonPressPending && held && !_buttonPressCancels) {
+                Vector2 delta = Stage.inst.touchPosition - _buttonPressOrigin;
+                if (delta.sqrMagnitude >= ButtonDragThreshold * ButtonDragThreshold) _buttonPressMoved = true;
+            }
+
             if (ready && _shortcut.Valid && !_shortcut.ConflictsWithGame && !(GRoot.inst.focus is GTextInput) &&
                 UIManager.inst.setting?.isShowing != true && HasFocus() && _shortcut.Pressed() &&
                 _lastShortcutFrame != Time.frameCount) {
@@ -64,9 +171,12 @@ namespace DirectTargetCast.Features {
                 long target = _targeting.DetectSkill(_native, rule!.Kind, allowed, true);
                 _preview.Update(_native, target, _aimSkill.skillConfig.NameID, UIStringType.Skill, _aimSkill.skillId);
                 UpdateLine();
-                if (held && !_lastHeld) _mouseStarted = true;
-                // Fallback if the UI event is lost while the pointer is released outside the stage.
-                if (_mouseStarted && !held && _lastHeld && HasFocus()) FinishSkillAim();
+                // Fallback for a lost TouchEnd event. A plain button click leaves aim mode active;
+                // only a real pointer drag is completed on button release.
+                if (_buttonPressPending && _buttonPressMoved && _mouseStarted && !held && _lastHeld && HasFocus()) {
+                    _buttonPressPending = false;
+                    FinishSkillAim();
+                }
             }
             _lastHeld = held;
         }
@@ -90,8 +200,27 @@ namespace DirectTargetCast.Features {
         }
 
         private void OnNativeSkillButtonDown(EventContext e) {
-            if (e.inputEvent == null || e.inputEvent.button != 0 || _aimSkill != null) return;
-            TryBeginFromButton(true);
+            if (e.inputEvent == null || e.inputEvent.button != 0) return;
+            try {
+                if (_aimSkill != null) {
+                    // Clicking the native button a second time cancels the active aim.
+                    ClearSkillAim();
+                    _buttonPressPending = true;
+                    _buttonPressCancels = true;
+                    _buttonPressMoved = false;
+                    _buttonPressOrigin = Stage.inst.touchPosition;
+                    e.CaptureTouch();
+                    LockNativeClickForCurrentKey();
+                    return;
+                }
+                if (!TryBeginFromButton(true)) return;
+                _buttonPressPending = true;
+                _buttonPressCancels = false;
+                _buttonPressMoved = false;
+                _buttonPressOrigin = Stage.inst.touchPosition;
+                e.CaptureTouch();
+                LockNativeClickForCurrentKey();
+            } catch (Exception ex) { FailSkill(ex); }
         }
 
         private void OnNativeSkillShortcutKeyDown(EventContext e) {
@@ -151,10 +280,24 @@ namespace DirectTargetCast.Features {
         }
 
         private void OnSkillTouchEnd(EventContext e) {
-            if (_aimSkill == null || e.inputEvent == null || e.inputEvent.button != 0) return;
+            if (e.inputEvent == null || e.inputEvent.button != 0) return;
             try {
-                // Consume the click after TouchEnd, while still allowing the original button
-                // to finish its visual up-state transition.
+                if (_buttonPressPending) {
+                    Vector2 releasedDelta = Stage.inst.touchPosition - _buttonPressOrigin;
+                    bool moved = _buttonPressMoved || releasedDelta.sqrMagnitude >= ButtonDragThreshold * ButtonDragThreshold;
+                    bool cancel = _buttonPressCancels;
+                    _buttonPressPending = false;
+                    _buttonPressMoved = false;
+                    _buttonPressCancels = false;
+                    _mouseStarted = false;
+                    Stage.inst.CancelClick(e.inputEvent.touchId);
+                    if (!cancel && moved) FinishSkillAim();
+                    // A click without movement deliberately leaves the aim active so the
+                    // next click can select a player or monster.
+                    return;
+                }
+                if (_aimSkill == null) return;
+                // Consume the target click so a player-row or other UI click cannot leak through.
                 Stage.inst.CancelClick(e.inputEvent.touchId);
                 FinishSkillAim();
             } catch (Exception ex) { FailSkill(ex); }
@@ -212,10 +355,13 @@ namespace DirectTargetCast.Features {
             _aimSkill = null;
             _skillSn = 0;
             _mouseStarted = false;
+            _buttonPressPending = false;
+            _buttonPressMoved = false;
+            _buttonPressCancels = false;
             _line.Hide();
         }
 
-        private void RemoveSkillHooks() {
+        private void RemoveSkillHooks(bool restoreVisual = true) {
             ClearSkillAim();
             if (_stageBound) { Stage.inst.onTouchEnd.RemoveCapture(OnSkillTouchEnd); _stageBound = false; }
             if (_keyBound) { Stage.inst.onKeyDown.RemoveCapture(OnNativeSkillShortcutKeyDown); _keyBound = false; }
@@ -227,6 +373,7 @@ namespace DirectTargetCast.Features {
             _nativeClickLocked = false;
             _unlockNativeClickPending = false;
             _line.Dispose();
+            if (restoreVisual) RestoreSkillButtonVisual();
         }
     }
 }

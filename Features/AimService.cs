@@ -31,7 +31,13 @@ namespace DirectTargetCast.Features {
             ReleaseCardDragLock();
             if (_cardFault && _boundCards.Count > 0) ClearCards();
             if (_skillFault && _skillButton != null) RemoveSkillHooks();
-            if (!_native.Refresh()) { Detach(); return; }
+            if (!_native.Refresh()) {
+                Detach(preserveSkillVisual: true);
+                if (_skillsEnabled && !_skillFault) {
+                    try { RefreshSkillButtonVisual(); } catch (Exception ex) { FailSkill(ex); }
+                } else RestoreSkillButtonVisual();
+                return;
+            }
             if (_roomId != _native.Room!.Id || _roomTime != _native.Room.CreateTime) {
                 Detach(); _roomId = _native.Room.Id; _roomTime = _native.Room.CreateTime; _attempted = 0;
             }
@@ -40,8 +46,8 @@ namespace DirectTargetCast.Features {
                 try { TickCards(); } catch (Exception ex) { FailCard(ex); }
             }
             if (_skillsEnabled && !_skillFault) {
-                try { TickSkills(); } catch (Exception ex) { FailSkill(ex); }
-            }
+                try { TickSkills(); RefreshSkillButtonVisual(); } catch (Exception ex) { FailSkill(ex); }
+            } else RestoreSkillButtonVisual();
         }
         private void FailCard(Exception ex) {
             _cardFault = true;
@@ -54,7 +60,10 @@ namespace DirectTargetCast.Features {
             SdkLog.Warn("DirectTargetCast", "技能快捷施放已暂停，请手动操作：" + ex.Message);
             RemoveSkillHooks();
         }
-        private void Detach() { ClearCards(); _cardVisual.Dispose(); RemoveSkillHooks(); ClearSkillAim(); _preview.Dispose(); _attachedView = null; }
+        private void Detach(bool preserveSkillVisual = false) {
+            ClearCards(); _cardVisual.Dispose(); RemoveSkillHooks(restoreVisual: !preserveSkillVisual);
+            ClearSkillAim(); _preview.Dispose(); _attachedView = null;
+        }
         public void Dispose() { if (_disposed) return; _disposed = true; Detach(); }
     }
 }
