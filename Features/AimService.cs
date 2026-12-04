@@ -12,13 +12,14 @@ namespace DirectTargetCast.Features {
         private readonly Targeting _targeting = new Targeting();
         private readonly TargetPreview _preview = new TargetPreview();
         private readonly CardAimVisual _cardVisual = new CardAimVisual();
+        private readonly CardSelectionPanel _cardPanel = new CardSelectionPanel();
         private readonly TargetRules _rules;
         private bool _cardsEnabled, _skillsEnabled, _disposed;
         private HotkeyChord _shortcut;
         private string _shortcutText = "";
         private long _attempted, _roomId, _roomTime;
         private UIHandCardPanel? _attachedView;
-        private bool _cardFault, _skillFault;
+        private bool _cardFault, _skillFault, _panelTouchBound;
         internal AimService(TargetRules rules) { _rules = rules; }
         internal void Configure(bool cards, bool skills, string shortcut) {
             if (!cards) ClearCards();
@@ -44,7 +45,7 @@ namespace DirectTargetCast.Features {
             if (!ReferenceEquals(_attachedView, _native.View)) { Detach(); _attachedView = _native.View; }
             if (_cardsEnabled && !_cardFault) {
                 try { TickCards(); } catch (Exception ex) { FailCard(ex); }
-            }
+            } else ClearQuickCardPanel();
             if (_skillsEnabled && !_skillFault) {
                 try { TickSkills(); RefreshSkillButtonVisual(); } catch (Exception ex) { FailSkill(ex); }
             } else RestoreSkillButtonVisual();
@@ -61,7 +62,7 @@ namespace DirectTargetCast.Features {
             RemoveSkillHooks();
         }
         private void Detach(bool preserveSkillVisual = false) {
-            ClearCards(); _cardVisual.Dispose(); RemoveSkillHooks(restoreVisual: !preserveSkillVisual);
+            ClearCards(); _cardPanel.Dispose(); _cardLine.Dispose(); _cardVisual.Dispose(); RemoveSkillHooks(restoreVisual: !preserveSkillVisual);
             ClearSkillAim(); _preview.Dispose(); _attachedView = null;
         }
         public void Dispose() { if (_disposed) return; _disposed = true; Detach(); }
