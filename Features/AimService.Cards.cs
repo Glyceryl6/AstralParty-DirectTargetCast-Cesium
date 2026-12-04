@@ -4,6 +4,7 @@ using Core;
 using Core.Mark;
 using Core.Unit;
 using CesiumLoader.SDK.Logging;
+using CesiumLoader.SDK.Inputs;
 using FairyGUI;
 using GameLogic;
 using Google.Protobuf.Collections;
@@ -25,6 +26,14 @@ namespace DirectTargetCast.Features {
         private Card_Building? _buildingPreviewCard;
         private LandBuilding? _buildingPreviewLand;
         private UIHandCard_Button_Card? _panelCard;
+        private UIHandCard_Button_Card? _handAimCard;
+        private Card? _handAimAction;
+        private TargetKind _handAimKind;
+        private long _handAimSn;
+        private int _handAimGuid;
+        private bool _handAimTouchBound;
+        private int _handAimStartFrame = -1;
+        private int _lastDragEndFrame = -1;
         private Card? _panelAction;
         private long _panelSn;
         private int _panelGuid;
@@ -160,15 +169,24 @@ namespace DirectTargetCast.Features {
         }
 
         private void TickQuickCardPanel() {
-            bool available = _cardsEnabled && !_cardFault && !_panelFault &&
-                _native.Cards != null;
-            if (!available) { ClearQuickCardPanel(); return; }
+            if (!_panelEnabled) { ClearQuickCardPanel(preserveExpanded: true); return; }
+            if (_panelAim && (InputService.IsKeyDown(KeyCode.Escape) || InputService.IsMouseButtonPressed(1))) {
+                ClearQuickCardSelection();
+            }
+            bool available = _cardsEnabled && !_cardFault && !_panelFault && _native.Cards != null;
+            if (!available) { ClearQuickCardPanel(preserveExpanded: true); return; }
 
-            // Hide the panel behind result/selection/cut-in windows, but keep the panel
-            // instance and its expanded state. The same expanded layout returns when the
-            // temporary window closes, including between repeated card uses.
-            bool visible = _dragCard == null && GObject.draggingObject == null &&
-                !GRoot.inst.hasModalWindow && !GRoot.inst.modalWaiting &&
+            if (_panelToggleShortcut.Valid && !_panelToggleShortcut.ConflictsWithGame &&
+                _panelToggleShortcut.Pressed() && _lastPanelToggleFrame != Time.frameCount &&
+                HasFocus() && !(GRoot.inst.focus is GTextInput) && UIManager.inst.setting?.isShowing != true) {
+                _lastPanelToggleFrame = Time.frameCount;
+                _cardPanel.ToggleExpanded();
+            }
+
+            // Keep the expanded preference while battle cut-ins and transparent overlays
+            // temporarily cover the hand. The panel returns in the same state afterwards.
+            bool visible = _dragCard == null && _handAimCard == null && GObject.draggingObject == null &&
+                !GRoot.inst.hasModalWindow && !GRoot.inst.modalWaiting && !_native.IsQuickPanelBlocked &&
                 !UIManager.inst.cardWindow.isShowing && !UIManager.inst.battleSelectMonster.isShowing &&
                 !UIManager.inst.skill.isShowing;
             try {
@@ -194,6 +212,7 @@ namespace DirectTargetCast.Features {
                 if (!IsQuickCardUsable(item) || !TryGetQuickCardKind(item, out var kind, out var action,
                     out var targetKind, out bool building, out int range) || action == null) return;
                 ClearQuickCardSelection();
+                ClearHandCardAim();
                 ClearSkillAim();
                 _panelCard = item; _panelAction = action; _panelSn = _native.Sn;
                 _panelGuid = item.CardData.Guid; _panelKind = kind; _panelTargetKind = targetKind;
@@ -231,9 +250,10 @@ namespace DirectTargetCast.Features {
             _cardLine.Update(anchor);
             if (_panelKind == QuickCardKind.Target) {
                 var allowed = _native.CardTargets(_panelAction);
-                if (allowed == null) { _preview.Hide(); _targeting.Clear(); return; }
+                if (allowed == null) { _preview.ShowInstruction(CardAimPrompt(_panelTargetKind)); _targeting.Clear(); _cardLine.SetInvalid(false); return; }
                 var hit = _targeting.DetectPanelTarget(_native, _panelTargetKind, allowed, true);
-                if (hit.Id == 0) _preview.Hide();
+                _cardLine.SetInvalid(hit.Id != 0 && !hit.Valid);
+                if (hit.Id == 0) _preview.ShowInstruction(CardAimPrompt(_panelTargetKind));
                 else {
                     string? impactText = null;
                     if (hit.Valid) {
@@ -246,9 +266,10 @@ namespace DirectTargetCast.Features {
                 ClearBuildingPreview();
             } else if (_panelKind == QuickCardKind.Land) {
                 var land = _targeting.DetectPanelLand(_native, _panelLandRange, _panelBuilding, true, out bool valid);
-                UpdateBuildingPreview(_panelAction as Card_Building, valid ? land : null);
-                if (land == null) _preview.Hide();
-                else _preview.UpdateLand(land.Id, _panelCard._config.NameID, _panelCard._config.Id,
+                _cardLine.SetInvalid(land != null && !valid);
+                UpdateBuildingPreview(_panelBuilding && valid ? _panelAction as Card_Building : null, valid ? land : null);
+                if (land == null) _preview.ShowInstruction(LandAimPrompt(_panelBuilding));
+                else _preview.UpdateLand(land, _panelCard._config.NameID, _panelCard._config.Id,
                     unavailable: !valid);
             }
         }
@@ -280,7 +301,7 @@ namespace DirectTargetCast.Features {
                 var land = _targeting.DetectPanelLand(_native, _panelLandRange, _panelBuilding, true, out bool valid);
                 if (land == null) { ClearQuickCardSelection(); return; }
                 if (!valid) {
-                    _preview.UpdateLand(land.Id, _panelCard._config.NameID, _panelCard._config.Id, unavailable: true);
+                    _preview.UpdateLand(land, _panelCard._config.NameID, _panelCard._config.Id, unavailable: true);
                     return;
                 }
                 List<int>? buildingIds = null;
@@ -375,19 +396,200 @@ namespace DirectTargetCast.Features {
                 item.onDragStart.Add(OnCardStarted);
                 item.onDragMove.Add(OnCardMove);
                 item.onDragEnd.AddCapture(OnCardEnd);
+                item.onClick.AddCapture(OnHandCardClick);
                 if (!_boundCards.Contains(item)) _boundCards.Add(item);
             }
             TickQuickCardPanel();
+            if (_handAimCard != null) { UpdateHandCardClickAim(); return; }
             var dragged = _dragCard;
             if (dragged == null) return;
             if (!ReferenceEquals(GObject.draggingObject, dragged)) { CancelCardAim(); return; }
             UpdateCardAim(dragged);
         }
 
+        private void OnHandCardClick(EventContext e) {
+            if (!_cardsEnabled || _cardFault || _disposed || !(e.sender is UIHandCard_Button_Card item) ||
+                _dragCard != null || GObject.draggingObject != null || Time.frameCount <= _lastDragEndFrame + 1) return;
+            try {
+                if (_handAimCard != null) {
+                    if (ReferenceEquals(_handAimCard, item)) { ClearHandCardAim(); return; }
+                    ClearHandCardAim();
+                }
+                if (!_native.Refresh() || !GetCard(item, out var action, out var kind) || action == null) return;
+                e.StopPropagation();
+                ClearQuickCardSelection();
+                ClearSkillAim();
+                StartHandCardAim(item, action, kind);
+            } catch (Exception ex) { FailCard(ex); }
+        }
+
+        private void StartHandCardAim(UIHandCard_Button_Card item, Card action, TargetKind kind) {
+            if (item == null || item.isDisposed || item.CardData == null) return;
+            _handAimCard = item;
+            _handAimAction = action;
+            _handAimKind = kind;
+            _handAimSn = _native.Sn;
+            _handAimGuid = item.CardData.Guid;
+            item.DisplayCard();
+            item.CardScope(false);
+            _native.CloseCardPreview();
+            _targeting.IgnoredUiObject = _cardPanel.Root;
+            _handAimStartFrame = Time.frameCount;
+            Stage.inst.onTouchEnd.AddCapture(OnHandCardAimTouchEnd);
+            _handAimTouchBound = true;
+            UpdateHandCardClickAim();
+        }
+
+        private bool IsSameHandCardAction() {
+            var item = _handAimCard;
+            return item != null && !item.isDisposed && !item.IsRelease && item.CardData != null &&
+                item.CardData.Guid == _handAimGuid && _native.View != null && _native.Sn == _handAimSn &&
+                _native.Cards != null && _native.Cards.Contains(item) &&
+                _native.Logic?.action.playerAction == PlayerActionEnum.CARD && _native.Room != null &&
+                !_native.Room._finishSn.Contains(_handAimSn);
+        }
+
+        private void UpdateHandCardClickAim() {
+            var item = _handAimCard;
+            var action = _handAimAction;
+            if (item == null || action == null) return;
+            if (InputService.IsKeyDown(KeyCode.Escape) || InputService.IsMouseButtonPressed(1)) {
+                ClearHandCardAim();
+                return;
+            }
+            if (!_native.Refresh() || !IsSameHandCardAction() || !_native.CanAct(_attempted, allowCardPreview: true)) {
+                ClearHandCardAim();
+                return;
+            }
+            var usable = _native.Logic?.action.UsableCards;
+            if (usable == null || !usable.Contains(item._config.Id) || !action.VailStatus()) {
+                ClearHandCardAim();
+                return;
+            }
+            _native.CloseCardPreview();
+            _cardLine.Update(item);
+            var allowed = _native.CardTargets(action);
+            if (allowed == null) {
+                _preview.ShowInstruction(CardAimPrompt(_handAimKind));
+                _cardLine.SetInvalid(false);
+                _targeting.Clear();
+                return;
+            }
+            var hit = _targeting.DetectPanelTarget(_native, _handAimKind, allowed, true);
+            _cardLine.SetInvalid(hit.Id != 0 && !hit.Valid);
+            if (hit.Id == 0) {
+                _preview.ShowInstruction(CardAimPrompt(_handAimKind));
+                return;
+            }
+            string? impactText = null;
+            if (hit.Valid) {
+                var targetData = _native.Logic?.battle.GetPlayerDataById(hit.Id);
+                if (targetData != null) impactText = CardImpactPreview.Build(_native, action, item, targetData);
+            }
+            _preview.Update(_native, hit.Id, item._config.NameID, UIStringType.Card, item._config.Id,
+                showMonsterInfo: false, unavailable: !hit.Valid, impactText: impactText);
+        }
+
+        private void OnHandCardAimTouchEnd(EventContext e) {
+            if (_handAimCard == null || e.inputEvent == null || e.inputEvent.button != 0 ||
+                Time.frameCount <= _handAimStartFrame) return;
+            if (_cardPanel.IsPointerOnControl) return;
+            try {
+                Stage.inst.CancelClick(e.inputEvent.touchId);
+                FinishHandCardAim();
+            } catch (Exception ex) { FailCard(ex); }
+        }
+
+        private void FinishHandCardAim() {
+            var item = _handAimCard;
+            var action = _handAimAction;
+            if (item == null || action == null) return;
+            if (!_native.Refresh() || !IsSameHandCardAction() || !_native.CanAct(_attempted, allowCardPreview: true)) {
+                ClearHandCardAim();
+                return;
+            }
+            var allowed = _native.CardTargets(action);
+            if (allowed == null) { ClearHandCardAim(); return; }
+            var hit = _targeting.DetectPanelTarget(_native, _handAimKind, allowed, true);
+            if (hit.Id == 0) { ClearHandCardAim(); return; }
+            if (!hit.Valid) {
+                UpdateHandCardClickAim();
+                return;
+            }
+            UseHandCardClickTarget(hit.Id);
+        }
+
+        private void UseHandCardClickTarget(long targetId) {
+            var item = _handAimCard;
+            if (item == null || item.CardData == null || !_native.Refresh() || !IsSameHandCardAction()) {
+                ClearHandCardAim();
+                return;
+            }
+            long sn = _handAimSn;
+            int guid = _handAimGuid;
+            int cardId = item._config.Id;
+            TargetKind kind = _handAimKind;
+            bool moved = false;
+            try {
+                item.CardScope(false);
+                item.ZoomOutCard();
+                item.onRollOver.Release();
+                item.onRollOut.Release();
+                ClearHandCardAim(restoreCard: false);
+                _attempted = sn;
+                MarkInputConsume.Consume();
+                if (_native.View != null) _native.View.launchHotZone.selectedIndex = 0;
+                _native.Forbid();
+                _native.Self!.cardContainer.PreUseCardGuid = guid;
+                item.com_Card.visible = false;
+                _native.MoveUsedCard(item);
+                moved = true;
+                _native.Logic!.card.RequestUseEffectCardC2S(sn, cardId, new List<long> { targetId });
+                if (kind == TargetKind.Player) _native.Logic.action.playerAction = PlayerActionEnum.NONE;
+            } catch (Exception ex) {
+                try { _native.RecoverBeforeSend(sn); } catch (Exception) { }
+                if (!moved && item != null && !item.isDisposed) item.com_Card.visible = true;
+                SdkLog.Warn("DirectTargetCast", "单击手牌指向施放失败，请检查原版操作状态：" + ex.Message);
+                ClearHandCardAim(restoreCard: !moved);
+            }
+        }
+
+        private void ClearHandCardAim(bool restoreCard = true) {
+            var item = _handAimCard;
+            _handAimCard = null; _handAimAction = null; _handAimSn = 0; _handAimGuid = 0; _handAimStartFrame = -1;
+            if (_handAimTouchBound) {
+                Stage.inst.onTouchEnd.RemoveCapture(OnHandCardAimTouchEnd);
+                _handAimTouchBound = false;
+            }
+            _cardLine.Hide();
+            _targeting.Clear();
+            _preview.Hide();
+            if (restoreCard && item != null && !item.isDisposed) {
+                try {
+                    item.CardScope(false);
+                    item.ZoomOutCard();
+                    item.onRollOver.Release();
+                    item.onRollOut.Release();
+                } catch (Exception) { }
+            }
+        }
+
+        private static string CardAimPrompt(TargetKind kind) {
+            if (kind == TargetKind.Player)
+                return GameSettings.GetDataForLanguage("Click a valid player to use this card", "対象プレイヤーを左クリックしてカードを使用", "请左键点击可用的玩家，立即使用效果牌", "請左鍵點擊可用的玩家，立即使用效果牌", "사용 가능한 플레이어를 좌클릭하여 카드를 사용하세요");
+            if (kind == TargetKind.Monster)
+                return GameSettings.GetDataForLanguage("Click a valid monster to use this card", "対象モンスターを左クリックしてカードを使用", "请左键点击可用的怪物，立即使用效果牌", "請左鍵點擊可用的怪物，立即使用效果牌", "사용 가능한 몬스터를 좌클릭하여 카드를 사용하세요");
+            return GameSettings.GetDataForLanguage("Click a valid enemy to use this card", "対象の敵を左クリックしてカードを使用", "请左键点击可用的玩家或怪物，立即使用效果牌", "請左鍵點擊可用的玩家或怪物，立即使用效果牌", "사용 가능한 적을 좌클릭하여 카드를 사용하세요");
+        }
+
+        private static string LandAimPrompt(bool building) => building
+            ? GameSettings.GetDataForLanguage("Click an empty building tile to place", "建築可能なタイルを左クリック", "请左键点击可用的空建筑位，立即放置建筑", "請左鍵點擊可用的空建築位，立即放置建築", "건설 가능한 빈 타일을 좌클릭하세요")
+            : GameSettings.GetDataForLanguage("Click a valid tile to use this card", "対象タイルを左クリックしてカードを使用", "请左键点击可用地块，立即使用效果牌", "請左鍵點擊可用地塊，立即使用效果牌", "사용 가능한 타일을 좌클릭하여 카드를 사용하세요");
+
         private void OnCardStart(EventContext e) {
             if (!_cardsEnabled || _cardFault || _disposed || !(e.sender is UIHandCard_Button_Card item)) return;
             try {
-                CancelCardAim(); ClearSkillAim(); ClearQuickCardSelection();
+                CancelCardAim(); ClearHandCardAim(); ClearSkillAim(); ClearQuickCardSelection();
                 if (!_native.Refresh()) return;
                 if (!GetCard(item, out _, out _) && !GetLandCard(item, out _, out _, out _)) return;
                 _dragCard = item; _dragView = _native.View; _dragSn = _native.Sn;
@@ -430,9 +632,17 @@ namespace DirectTargetCast.Features {
             if (!keepMonsterPreview) _native.CloseCardPreview();
             if (GetLandCard(item, out var landAction, out bool building, out int range)) {
                 _native.CloseCardPreview();
-                _preview.Hide();
-                var land = InHand(Stage.inst.touchPosition) ? null : _targeting.DetectLand(_native, range, building, true);
-                UpdateBuildingPreview(landAction as Card_Building, land);
+                UnitLand? land = null;
+                bool landValid = false;
+                if (!InHand(Stage.inst.touchPosition))
+                    land = _targeting.DetectPanelLand(_native, range, building, true, out landValid);
+                if (land == null) {
+                    _preview.ShowInstruction(LandAimPrompt(building));
+                    ClearBuildingPreview();
+                } else {
+                    UpdateBuildingPreview(building && landValid ? landAction as Card_Building : null, landValid ? land : null);
+                    _preview.UpdateLand(land, item._config.NameID, item._config.Id, unavailable: !landValid);
+                }
                 return;
             }
             ClearBuildingPreview();
@@ -449,14 +659,15 @@ namespace DirectTargetCast.Features {
                 return;
             }
             if (keepMonsterPreview) _targeting.Clear();
-            long target = _targeting.DetectCard(_native, kind, targets, item, true, out var point);
+            var targetHit = _targeting.DetectCardHit(_native, kind, targets, item, true, out var point);
             string? impactText = null;
-            if (target != 0) {
-                var targetData = _native.Logic?.battle.GetPlayerDataById(target);
+            if (targetHit.Valid && targetHit.Id != 0) {
+                var targetData = _native.Logic?.battle.GetPlayerDataById(targetHit.Id);
                 if (targetData != null) impactText = CardImpactPreview.Build(_native, action!, item, targetData);
             }
-            _preview.Update(_native, target, item._config.NameID, UIStringType.Card, item._config.Id,
-                point, showMonsterInfo: true, impactText: impactText);
+            if (targetHit.Id == 0) _preview.ShowInstruction(CardAimPrompt(kind));
+            else _preview.Update(_native, targetHit.Id, item._config.NameID, UIStringType.Card, item._config.Id,
+                point, showMonsterInfo: targetHit.Valid, unavailable: !targetHit.Valid, impactText: impactText);
         }
         private static bool IsMonsterPreviewCard(UIHandCard_Button_Card item) {
             if (item == null || item.isDisposed || item._config == null) return false;
@@ -589,6 +800,7 @@ namespace DirectTargetCast.Features {
         private bool InHand(Vector2 screen) => _dragHasHandBounds && _handBounds.Contains(screen);
 
         private void OnCardEnd(EventContext e) {
+            _lastDragEndFrame = Time.frameCount;
             if (!(e.sender is UIHandCard_Button_Card item) || !ReferenceEquals(item, _dragCard)) return;
             bool retained = false, sendStarted = false;
             long sn = _dragSn;
@@ -633,8 +845,8 @@ namespace DirectTargetCast.Features {
 
                 _native.CloseCardPreview();
                 if (landTarget) {
-                    var land = _targeting.DetectLand(_native, landRange, landBuilding, false);
-                    if (land == null) {
+                    var land = _targeting.DetectPanelLand(_native, landRange, landBuilding, false, out bool landValid);
+                    if (land == null || !landValid) {
                         if (!MoveIntoHotZone(item)) MoveOutsideHotZone(item);
                         return;
                     }
@@ -728,9 +940,10 @@ namespace DirectTargetCast.Features {
             if (item.isDisposed || ReferenceEquals(item, _lockedCard)) return;
             item.onDragStart.RemoveCapture(OnCardStart); item.onDragStart.Remove(OnCardStarted);
             item.onDragMove.Remove(OnCardMove); item.onDragEnd.RemoveCapture(OnCardEnd);
+            item.onClick.RemoveCapture(OnHandCardClick);
         }
         private void ClearCards(bool preservePanelExpanded = false) {
-            ReleaseCardDragLock(); CancelCardAim(resumeNativeDrag: true);
+            ReleaseCardDragLock(); CancelCardAim(resumeNativeDrag: true); ClearHandCardAim();
             ClearQuickCardPanel(preservePanelExpanded);
             _panelFault = false;
             foreach (var item in _boundCards) Unbind(item);

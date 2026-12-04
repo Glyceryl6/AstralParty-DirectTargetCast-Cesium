@@ -3,9 +3,11 @@ using System.Collections.Generic;
 using System.Text;
 using CesiumLoader.SDK.Logging;
 using Core;
+using Core.Unit;
 using FairyGUI;
 using FairyGUI.Utils;
 using UI;
+using Tools;
 using UnityEngine;
 
 namespace DirectTargetCast.Features {
@@ -61,13 +63,42 @@ namespace DirectTargetCast.Features {
                 SdkLog.Warn("DirectTargetCast", "原版目标提示暂不可用，不影响快捷施放：" + ex.Message);
             }
         }
+        internal void ShowInstruction(string message, Vector2? aimPoint = null) {
+            if (_fault || string.IsNullOrWhiteSpace(message)) { Hide(); return; }
+            try {
+                if (!EnsurePreview()) return;
+                _monsterInfo.Hide();
+                Show(PlainName(message), aimPoint, false, false, null);
+            } catch (Exception ex) {
+                _fault = true;
+                try { Dispose(); } catch (Exception) { }
+                SdkLog.Warn("DirectTargetCast", "目标操作提示暂不可用，不影响指向操作：" + ex.Message);
+            }
+        }
+
+        internal void UpdateLand(UnitLand land, int nameId, int actionId, Vector2? aimPoint = null, bool unavailable = false) {
+            if (land == null) { Hide(); return; }
+            string targetName = "地块 (" + land.Id + ")";
+            try {
+                if (StaticConfigure.Land.InfoDict.TryGetValue((int)land.LandType, out var landConfig) && landConfig != null) {
+                    string configuredName = landConfig.NameID.GetLocal(UIStringType.Land);
+                    if (!string.IsNullOrWhiteSpace(configuredName)) targetName = configuredName + " (" + land.Id + ")";
+                }
+            } catch (Exception) { }
+            UpdateLandText(targetName, nameId, actionId, aimPoint, unavailable);
+        }
+
         internal void UpdateLand(int landId, int nameId, int actionId, Vector2? aimPoint = null, bool unavailable = false) {
+            string targetName = GameSettings.GetDataForLanguage(
+                $"Tile ({landId})", $"タイル ({landId})", $"地块 ({landId})", $"地塊 ({landId})", $"타일 ({landId})");
+            if (string.IsNullOrWhiteSpace(targetName)) targetName = "地块 (" + landId + ")";
+            UpdateLandText(targetName, nameId, actionId, aimPoint, unavailable);
+        }
+
+        private void UpdateLandText(string targetName, int nameId, int actionId, Vector2? aimPoint, bool unavailable) {
             if (_fault) { Hide(); return; }
             try {
                 if (!EnsurePreview()) return;
-                string targetName = GameSettings.GetDataForLanguage(
-                    $"Tile ({landId})", $"タイル ({landId})", $"地块 ({landId})", $"地塊 ({landId})", $"타일 ({landId})");
-                if (string.IsNullOrWhiteSpace(targetName)) targetName = "地块 (" + landId + ")";
                 string actionName = nameId.GetLocal(UIStringType.Card);
                 if (string.IsNullOrWhiteSpace(actionName)) actionName = actionId.ToString();
                 string red = "[color=#FF6060]" + PlainName(targetName) + "[/color]";

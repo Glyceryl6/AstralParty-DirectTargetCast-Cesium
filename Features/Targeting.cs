@@ -75,52 +75,84 @@ namespace DirectTargetCast.Features {
             return null;
         }
 
-        internal long DetectSkill(NativeContext native, TargetKind kind, RepeatedField<long> allowed, bool show) {
+        internal TargetHit DetectSkillHit(NativeContext native, TargetKind kind, RepeatedField<long> allowed, bool show) {
             Vector3 mouse = UnityEngine.Input.mousePosition;
-            if (!OnScreen(new Vector2(mouse.x, Screen.height - mouse.y))) { if (show) Clear(); return 0; }
+            if (!OnScreen(new Vector2(mouse.x, Screen.height - mouse.y))) {
+                if (show) Clear();
+                return new TargetHit(0, false);
+            }
             Vector2 point = Stage.inst.touchPosition;
             long id = Find(native, kind, allowed, point, mouse, GRoot.inst.touchTarget,
                 out var row, out var actor, out bool valid);
-            if (show) SetHover(valid ? row : null, valid ? actor : null, true);
-            return valid ? id : 0;
+            if (show) {
+                if (id == 0) Clear();
+                else SetHover(row, actor, valid);
+            }
+            return new TargetHit(id, valid);
         }
 
-        internal long DetectCard(NativeContext native, TargetKind kind, RepeatedField<long> allowed,
+        internal long DetectSkill(NativeContext native, TargetKind kind, RepeatedField<long> allowed, bool show) {
+            var hit = DetectSkillHit(native, kind, allowed, show);
+            return hit.Valid ? hit.Id : 0;
+        }
+
+        internal TargetHit DetectCardHit(NativeContext native, TargetKind kind, RepeatedField<long> allowed,
             UIHandCard_Button_Card card, bool show, out Vector2 point) {
             Vector2 cursor = Stage.inst.touchPosition;
             point = cursor;
             Vector3 mouse = UnityEngine.Input.mousePosition;
             if (!OnScreen(new Vector2(mouse.x, Screen.height - mouse.y)) || !OnScreen(cursor)) {
-                if (show) Clear(); return 0;
+                if (show) Clear();
+                return new TargetHit(0, false);
             }
+
             long cursorId = Find(native, kind, allowed, cursor, mouse, HitWithoutHand(native, cursor),
                 out var cursorRow, out var cursorActor, out bool cursorValid);
-            if (cursorValid) {
+            if (cursorId != 0 && cursorValid) {
                 if (show) SetHover(cursorRow, cursorActor, true);
-                return cursorId;
+                return new TargetHit(cursorId, true);
             }
+
+            long bestValidId = 0, bestInvalidId = cursorId;
+            float bestValidDistance = float.PositiveInfinity;
+            float bestInvalidDistance = cursorId != 0 ? 0f : float.PositiveInfinity;
+            UIBattleInfo_Button_PlayerInfo? bestValidRow = null, bestInvalidRow = cursorRow;
+            CharacterAnimator? bestValidActor = null, bestInvalidActor = cursorActor;
             var art = card.com_Card;
             _corners[0] = ScreenPoint(art, 0, 0);
             _corners[1] = ScreenPoint(art, art.width, 0);
             _corners[2] = ScreenPoint(art, 0, art.height);
             _corners[3] = ScreenPoint(art, art.width, art.height);
-            long bestId = 0;
-            float bestDistance = float.PositiveInfinity;
-            UIBattleInfo_Button_PlayerInfo? bestRow = null;
-            CharacterAnimator? bestActor = null;
             for (int i = 0; i < _corners.Length; i++) {
                 Vector2 p = _corners[i];
                 if (!OnScreen(p)) continue;
                 float distance = (p - cursor).sqrMagnitude;
-                if (distance >= bestDistance) continue;
                 var hit = HitWithoutHand(native, p);
                 var world = new Vector3(p.x, Screen.height - p.y, 0f);
                 long id = Find(native, kind, allowed, p, world, hit, out var row, out var actor, out bool valid);
-                if (!valid) continue;
-                bestId = id; bestDistance = distance; bestRow = row; bestActor = actor; point = p;
+                if (id == 0) continue;
+                if (valid && distance < bestValidDistance) {
+                    bestValidId = id; bestValidDistance = distance; bestValidRow = row; bestValidActor = actor; point = p;
+                } else if (!valid && distance < bestInvalidDistance) {
+                    bestInvalidId = id; bestInvalidDistance = distance; bestInvalidRow = row; bestInvalidActor = actor;
+                }
             }
-            if (show) SetHover(bestRow, bestActor, true);
-            return bestId;
+
+            if (bestValidId != 0) {
+                if (show) SetHover(bestValidRow, bestValidActor, true);
+                return new TargetHit(bestValidId, true);
+            }
+            if (show) {
+                if (bestInvalidId == 0) Clear();
+                else SetHover(bestInvalidRow, bestInvalidActor, false);
+            }
+            return new TargetHit(bestInvalidId, false);
+        }
+
+        internal long DetectCard(NativeContext native, TargetKind kind, RepeatedField<long> allowed,
+            UIHandCard_Button_Card card, bool show, out Vector2 point) {
+            var hit = DetectCardHit(native, kind, allowed, card, show, out point);
+            return hit.Valid ? hit.Id : 0;
         }
 
         // The quick-card panel has no dragged card artwork. It uses the cursor only and
@@ -178,7 +210,7 @@ namespace DirectTargetCast.Features {
             if (!blocked) {
                 for (GObject? node = hit; node != null; node = node.parent) {
                     if (node is GButton || node is GTextInput || node is UIHandCard_Button_Card ||
-                        (node is Window && !ReferenceEquals(node, UIManager.inst.expression))) {
+                        (node is Window && !(node is BattleLandTipWindow) && !ReferenceEquals(node, UIManager.inst.expression))) {
                         blocked = true; break;
                     }
                 }

@@ -12,7 +12,8 @@ namespace DirectTargetCast.Features {
         private GGraph? _graph;
         private LineRenderer? _line;
         private Material? _material;
-        private bool _wanted, _fault;
+        private Color _stockStartColor = Color.white, _stockEndColor = Color.white, _stockMaterialColor = Color.white;
+        private bool _hasStockMaterialColor, _invalid, _wanted, _fault;
         private Vector2 _from, _to;
 
         internal void Update(GObject button) {
@@ -50,8 +51,15 @@ namespace DirectTargetCast.Features {
                 if (!ReferenceEquals(graph, _graph) || graph.isDisposed) return;
                 _line = obj == null ? null : obj.GetComponent<LineRenderer>();
                 if (_line == null) throw new InvalidOperationException("标记连线特效缺少 LineRenderer");
+                _stockStartColor = _line.startColor;
+                _stockEndColor = _line.endColor;
                 _material = _line.material;
+                if (_material != null && _material.HasProperty("_Color")) {
+                    _stockMaterialColor = _material.GetColor("_Color");
+                    _hasStockMaterialColor = true;
+                }
                 graph.touchable = false;
+                ApplyColor();
                 Draw();
             } catch (Exception ex) { if (ReferenceEquals(graph, _graph)) Fault(ex); }
         }
@@ -64,9 +72,30 @@ namespace DirectTargetCast.Features {
             var b = new Vector3(_to.x, -_to.y, 0f);
             _line.SetPosition(0, a); _line.SetPosition(1, b);
             if (_material != null) _material.SetTextureScale(Shader.PropertyToID("_MainTex"), new Vector2((a - b).magnitude * .2f, 0f));
+            ApplyColor();
+        }
+        internal void SetInvalid(bool invalid) {
+            if (_invalid == invalid) return;
+            _invalid = invalid;
+            ApplyColor();
+        }
+        private void ApplyColor() {
+            if (_line == null) return;
+            if (_invalid) {
+                var red = new Color(1f, .035f, .055f, 1f);
+                _line.startColor = red;
+                _line.endColor = red;
+                if (_material != null && _material.HasProperty("_Color")) _material.SetColor("_Color", red);
+            } else {
+                _line.startColor = _stockStartColor;
+                _line.endColor = _stockEndColor;
+                if (_material != null && _hasStockMaterialColor) _material.SetColor("_Color", _stockMaterialColor);
+            }
         }
         internal void Hide() {
             _wanted = false;
+            _invalid = false;
+            ApplyColor();
             if (_line != null) _line.enabled = false;
             if (_graph != null && !_graph.isDisposed) _graph.visible = false;
         }
@@ -79,6 +108,7 @@ namespace DirectTargetCast.Features {
             Hide();
             var graph = _graph; var material = _material;
             _graph = null; _window = null; _line = null; _material = null;
+            _invalid = false; _hasStockMaterialColor = false;
             try {
                 if (graph != null && !graph.isDisposed) {
                     try { if (SimpleSingletonProvider<GameObjectManager>.hasInstance) SimpleSingletonProvider<GameObjectManager>.inst.Stop(graph); }

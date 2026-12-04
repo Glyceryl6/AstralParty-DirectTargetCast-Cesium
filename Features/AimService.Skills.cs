@@ -182,6 +182,14 @@ namespace DirectTargetCast.Features {
                 : GameSettings.GetDataForLanguage("Skill target: enemies", "スキル対象：敵", "技能目标：敌方玩家或怪物", "技能目標：敵方玩家或怪物", "스킬 대상: 적 플레이어 또는 몬스터");
         }
 
+        private static string SkillAimPrompt(TargetKind kind) {
+            if (kind == TargetKind.Player)
+                return GameSettings.GetDataForLanguage("Click a valid player to use the skill", "対象プレイヤーを左クリックしてスキルを使用", "请左键点击可用的玩家，立即发动技能", "請左鍵點擊可用的玩家，立即發動技能", "사용 가능한 플레이어를 좌클릭하여 스킬을 사용하세요");
+            if (kind == TargetKind.Monster)
+                return GameSettings.GetDataForLanguage("Click a valid monster to use the skill", "対象モンスターを左クリックしてスキルを使用", "请左键点击可用的怪物，立即发动技能", "請左鍵點擊可用的怪物，立即發動技能", "사용 가능한 몬스터를 좌클릭하여 스킬을 사용하세요");
+            return GameSettings.GetDataForLanguage("Click a valid enemy to use the skill", "対象の敵を左クリックしてスキルを使用", "请左键点击可用的敌方目标，立即发动技能", "請左鍵點擊可用的敵方目標，立即發動技能", "사용 가능한 적을 좌클릭하여 스킬을 사용하세요");
+        }
+
         private void RestoreSkillButtonVisual() {
             _skillTooltip?.Dispose();
             _skillTooltip = null;
@@ -221,8 +229,11 @@ namespace DirectTargetCast.Features {
             if (_aimSkill != null) {
                 var allowed = _native.SkillTargets(_aimSkill);
                 if (allowed == null) { ClearSkillAim(); return; }
-                long target = _targeting.DetectSkill(_native, rule!.Kind, allowed, true);
-                _preview.Update(_native, target, _aimSkill.skillConfig.NameID, UIStringType.Skill, _aimSkill.skillId);
+                var hit = _targeting.DetectSkillHit(_native, rule!.Kind, allowed, true);
+                _line.SetInvalid(hit.Id != 0 && !hit.Valid);
+                if (hit.Id == 0) _preview.ShowInstruction(SkillAimPrompt(rule.Kind));
+                else _preview.Update(_native, hit.Id, _aimSkill.skillConfig.NameID, UIStringType.Skill,
+                    _aimSkill.skillId, unavailable: !hit.Valid);
                 UpdateLine();
                 // Fallback for a lost TouchEnd event. A plain button click leaves aim mode active;
                 // only a real pointer drag is completed on button release.
@@ -325,11 +336,14 @@ namespace DirectTargetCast.Features {
             ClearSkillAim();
             CancelCardAim();
             ClearQuickCardSelection();
-            if (!SkillReady(skill, true) || _native.SkillTargets(skill) == null) return;
+            var allowed = _native.SkillTargets(skill);
+            if (!SkillReady(skill, true) || allowed == null || allowed.Count == 0) return;
             _aimSkill = skill;
             _skillSn = _native.Sn;
             _mouseStarted = mouseStarted;
             _lastHeld = InputService.IsMouseButtonHeld(0);
+            _preview.ShowInstruction(SkillAimPrompt(_rules.Skills[skill.skillId].Kind));
+            _line.SetInvalid(false);
             UpdateLine();
         }
 
@@ -366,7 +380,7 @@ namespace DirectTargetCast.Features {
         private void FinishSkillAim() {
             var aim = _aimSkill;
             if (aim == null) return;
-            bool locked = false, sendStarted = false;
+            bool locked = false, sendStarted = false, keepAim = false;
             long sn = _skillSn;
             try {
                 if (!_skillsEnabled || _skillFault || !_native.Refresh() || _native.Sn != _skillSn ||
@@ -374,9 +388,15 @@ namespace DirectTargetCast.Features {
                     !GetSkill(out var current, out var rule) || !ReferenceEquals(aim, current) || !SkillReady(aim, true)) return;
                 var allowed = _native.SkillTargets(aim);
                 if (allowed == null) return;
-                long target = _targeting.DetectSkill(_native, rule!.Kind, allowed, false);
-                // No legal target means cancel. Do not fall back to the original selection window.
-                if (target == 0) return;
+                var hit = _targeting.DetectSkillHit(_native, rule!.Kind, allowed, true);
+                if (hit.Id == 0) return; // Clicking empty space cancels aim mode.
+                if (!hit.Valid) {
+                    _preview.Update(_native, hit.Id, aim.skillConfig.NameID, UIStringType.Skill,
+                        aim.skillId, unavailable: true);
+                    _line.SetInvalid(true);
+                    keepAim = true;
+                    return;
+                }
 
                 _attempted = _skillSn;
                 MarkInputConsume.Consume();
@@ -389,14 +409,14 @@ namespace DirectTargetCast.Features {
                 native.touchable = false;
                 native.grayed = true;
                 sendStarted = true;
-                aim.RequestReleaseSkillBySelectTarget(sn, new List<long> { target });
+                aim.RequestReleaseSkillBySelectTarget(sn, new List<long> { hit.Id });
                 if (rule.Kind == TargetKind.Player) _native.Logic!.action.playerAction = PlayerActionEnum.NONE;
             } catch (Exception ex) {
                 if (locked && !sendStarted) {
                     try { _native.RecoverBeforeSend(sn); } catch (Exception) { }
                 }
                 FailSkill(ex);
-            } finally { ClearSkillAim(); }
+            } finally { if (!keepAim) ClearSkillAim(); }
         }
 
         private void UpdateLine() {
