@@ -10,14 +10,12 @@ using UnityEngine;
 
 namespace DirectTargetCast.Features {
     internal sealed partial class AimService {
-        // This is the game's original skill button. No additional button is created.
+        // The original skill button remains untouched. A separate, passive target badge
+        // sits immediately to its left and is independent of the cooldown overlay.
         private UIHandCard_Button_Skill? _skillButton;
-        private UIHandCard_Button_Skill? _visualSkillButton;
+        private UIHandCardPanel? _skillBadgeView;
+        private GComponent? _skillTargetBadge;
         private GImage? _skillTargetIcon;
-        private bool _skillVisualCaptured;
-        private float _skillButtonWidth, _skillButtonHeight;
-        private float _skillUpWidth, _skillUpHeight, _skillDownWidth, _skillDownHeight;
-        private float _skillTextX, _skillTextY, _skillTextWidth, _skillTextHeight;
 
         private readonly SkillAimLine _line = new();
         private Skill? _aimSkill;
@@ -59,87 +57,89 @@ namespace DirectTargetCast.Features {
                 RestoreSkillButtonVisual();
                 return;
             }
-
             var button = view.com_Skill.btn_Skill;
-            if (button == null || button.isDisposed || !button.onStage) {
-                RestoreSkillButtonVisual();
-                return;
-            }
-            if (!_rules.Skills.TryGetValue(skill.skillId, out var rule) || !rule.IsSingle(skill.skillConfig.Params) ||
+            if (button == null || button.isDisposed || !button.onStage ||
+                !_rules.Skills.TryGetValue(skill.skillId, out var rule) || !rule.IsSingle(skill.skillConfig.Params) ||
                 skill.GetType().Name != "Skill_" + skill.skillId) {
                 RestoreSkillButtonVisual();
                 return;
             }
 
-            if (!ReferenceEquals(_visualSkillButton, button)) RestoreSkillButtonVisual();
             var menu = (UIManager.inst.expression?.contentPane as UIExpressionWindow)?.com_ChatMenu;
             var texture = room!.IsPVP() ? menu?.image_Attack?.texture :
                 rule.Kind == TargetKind.Player ? menu?.image_HP?.texture : menu?.image_Attack?.texture;
-            if (texture == null) return; // The expression package may not be loaded yet; retry next frame.
+            if (texture == null) return; // Expression package may not be loaded yet; retry next frame.
 
-            CaptureSkillButtonVisual(button);
-            const float extraWidth = 34f;
-            const float iconSize = 20f;
-            const float iconLeft = 6f;
-            const float textGap = 30f;
-            float width = _skillButtonWidth + extraWidth;
-            button.SetSize(width, _skillButtonHeight);
-            if (button.di_Up != null) button.di_Up.SetSize(width, _skillUpHeight);
-            if (button.di_Down != null) button.di_Down.SetSize(width, _skillDownHeight);
-            if (button.txt_Name != null) {
-                button.txt_Name.SetXY(_skillTextX + textGap, _skillTextY);
-                button.txt_Name.SetSize(Mathf.Max(1f, _skillTextWidth), _skillTextHeight);
-            }
-
-            if (_skillTargetIcon == null || _skillTargetIcon.isDisposed) {
-                _skillTargetIcon = new GImage {
-                    name = "DirectTargetCastSkillTargetIcon",
-                    touchable = false
-                };
-                button.AddChild(_skillTargetIcon);
-            }
+            if (!ReferenceEquals(_skillBadgeView, view) || _skillTargetBadge == null || _skillTargetBadge.isDisposed)
+                CreateSkillTargetBadge(view);
+            if (_skillTargetBadge == null || _skillTargetIcon == null) return;
             _skillTargetIcon.texture = texture;
-            _skillTargetIcon.color = new Color(0.28f, 0.24f, 0.18f, 1f);
-            _skillTargetIcon.SetSize(iconSize, iconSize);
-            _skillTargetIcon.SetXY(iconLeft, Mathf.Max(0f, (_skillButtonHeight - iconSize) * 0.5f));
+            _skillTargetIcon.color = new Color(.28f, .24f, .18f, 1f);
+            _skillTargetIcon.alpha = 1f;
+            _skillTargetIcon.grayed = false;
+            _skillTargetIcon.SetSize(31f, 31f);
+            _skillTargetBadge.visible = true;
+
+            // Place the badge outside the original button so the game's cooldown mask,
+            // grayscale and click state can never cover or disable it.
+            Vector2 buttonLeft = view.GlobalToLocal(button.LocalToGlobal(new Vector2(0f, button.height * .5f)));
+            const float badgeSize = 58f;
+            float x = buttonLeft.x - badgeSize - 8f;
+            if (x < 2f) x = buttonLeft.x + button.width + 8f;
+            _skillTargetBadge.SetXY(x, buttonLeft.y - badgeSize * .5f);
+            _skillTargetBadge.SetSize(badgeSize, badgeSize);
+            _skillTargetBadge.sortingOrder = 32000;
         }
 
-        private void CaptureSkillButtonVisual(UIHandCard_Button_Skill button) {
-            if (ReferenceEquals(_visualSkillButton, button) && _skillVisualCaptured) return;
-            _visualSkillButton = button;
-            _skillButtonWidth = button.width;
-            _skillButtonHeight = button.height;
-            _skillUpWidth = button.di_Up?.width ?? button.width;
-            _skillUpHeight = button.di_Up?.height ?? button.height;
-            _skillDownWidth = button.di_Down?.width ?? button.width;
-            _skillDownHeight = button.di_Down?.height ?? button.height;
-            _skillTextX = button.txt_Name?.x ?? 0f;
-            _skillTextY = button.txt_Name?.y ?? 0f;
-            _skillTextWidth = button.txt_Name?.width ?? button.width;
-            _skillTextHeight = button.txt_Name?.height ?? button.height;
-            _skillVisualCaptured = true;
+        private void CreateSkillTargetBadge(UIHandCardPanel view) {
+            RestoreSkillButtonVisual();
+            var badge = new GComponent {
+                name = "DirectTargetCast.SkillTargetBadge",
+                touchable = false,
+                opaque = false
+            };
+            badge.SetSize(58f, 58f);
+            badge.sortingOrder = 32000;
+
+            var shadow = new GGraph { touchable = false };
+            shadow.SetSize(58f, 58f);
+            shadow.DrawEllipse(58f, 58f, new Color(0f, 0f, 0f, .42f));
+            shadow.SetXY(0f, 2f);
+            badge.AddChild(shadow);
+
+            var outer = new GGraph { touchable = false };
+            outer.SetSize(56f, 56f);
+            outer.DrawEllipse(56f, 56f, new Color(.69f, .52f, .27f, 1f));
+            outer.SetXY(1f, 0f);
+            badge.AddChild(outer);
+
+            var inner = new GGraph { touchable = false };
+            inner.SetSize(49f, 49f);
+            inner.DrawEllipse(49f, 49f, new Color(.91f, .84f, .68f, 1f));
+            inner.SetXY(4.5f, 3.5f);
+            badge.AddChild(inner);
+
+            var icon = new GImage { name = "DirectTargetCast.SkillTargetIcon", touchable = false };
+            icon.SetSize(31f, 31f);
+            icon.SetXY(13.5f, 12.5f);
+            icon.color = new Color(.28f, .24f, .18f, 1f);
+            icon.alpha = 1f;
+            icon.grayed = false;
+            badge.AddChild(icon);
+            view.AddChild(badge);
+            _skillBadgeView = view;
+            _skillTargetBadge = badge;
+            _skillTargetIcon = icon;
         }
 
         private void RestoreSkillButtonVisual() {
-            var button = _visualSkillButton;
-            var icon = _skillTargetIcon;
-            _visualSkillButton = null;
+            var badge = _skillTargetBadge;
+            _skillTargetBadge = null;
             _skillTargetIcon = null;
-            if (button != null && !button.isDisposed && _skillVisualCaptured) {
-                try {
-                    button.SetSize(_skillButtonWidth, _skillButtonHeight);
-                    if (button.di_Up != null) button.di_Up.SetSize(_skillUpWidth, _skillUpHeight);
-                    if (button.di_Down != null) button.di_Down.SetSize(_skillDownWidth, _skillDownHeight);
-                    if (button.txt_Name != null) {
-                        button.txt_Name.SetXY(_skillTextX, _skillTextY);
-                        button.txt_Name.SetSize(_skillTextWidth, _skillTextHeight);
-                    }
-                } catch (Exception) { }
+            _skillBadgeView = null;
+            if (badge != null && !badge.isDisposed) {
+                try { badge.RemoveFromParent(); badge.Dispose(); } catch (Exception) { }
             }
-            if (icon != null && !icon.isDisposed) {
-                try { icon.RemoveFromParent(); icon.Dispose(); } catch (Exception) { }
-            }
-            _skillVisualCaptured = false;
         }
 
         private void TickSkills() {
@@ -271,6 +271,7 @@ namespace DirectTargetCast.Features {
         private void BeginSkillAim(Skill skill, bool mouseStarted) {
             ClearSkillAim();
             CancelCardAim();
+            ClearQuickCardSelection();
             if (!SkillReady(skill, true) || _native.SkillTargets(skill) == null) return;
             _aimSkill = skill;
             _skillSn = _native.Sn;
