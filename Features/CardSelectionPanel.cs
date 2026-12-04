@@ -11,8 +11,8 @@ namespace DirectTargetCast.Features {
     /// <summary>Expandable quick-use panel. All objects are owned by this mod.</summary>
     internal sealed class CardSelectionPanel : IDisposable {
         private const float PanelWidth = 680f;
-        private const float HeaderWidth = 282f;
-        private const float HeaderHeight = 46f;
+        private const float HeaderWidth = 330f;
+        private const float HeaderHeight = 54f;
         private const float TileWidth = 82f;
         private const float TileHeight = 118f;
         private const float CardWidth = 72f;
@@ -34,6 +34,8 @@ namespace DirectTargetCast.Features {
             internal int Count;
             internal string Name = string.Empty;
             internal UICom_Card Visual = null!;
+            internal Card? Action;
+            internal bool InfoVisible;
             internal GComponent Tile = null!;
             internal GGraph Frame = null!;
             internal GGraph HitArea = null!;
@@ -249,7 +251,7 @@ namespace DirectTargetCast.Features {
             var header = new GComponent { name = "DirectTargetCast.QuickCardHeader", touchable = true, opaque = true };
             header.SetSize(HeaderWidth, HeaderHeight);
             _headerBackground = AddRect(header, HeaderWidth, HeaderHeight, 2, HeaderFill);
-            _heading = AddText(header, "快捷效果牌  ▾", 22, 15f, 0f, HeaderWidth - 28f, HeaderHeight,
+            _heading = AddText(header, "快捷效果牌  ▾", 30, 18f, 0f, HeaderWidth - 34f, HeaderHeight,
                 PrimaryText, bold: true);
             header.onClick.Set((EventCallback0)(() => _expanded = !_expanded));
             root.AddChild(header);
@@ -265,6 +267,7 @@ namespace DirectTargetCast.Features {
 
         private void Rebuild(NativeContext native) {
             if (_body == null || _body.isDisposed) return;
+            foreach (var oldEntry in _entries.Values) HideEntryInfo(oldEntry);
             while (_body.numChildren > 0) _body.RemoveChildAt(_body.numChildren - 1, true);
             _entries.Clear();
 
@@ -338,7 +341,7 @@ namespace DirectTargetCast.Features {
         }
 
         private void BuildGroup(GComponent parent, Group group, float x, float y, float width, GameLogicManager logic) {
-            var section = new GComponent { name = "DirectTargetCast.CardGroup." + group.Category, touchable = false, opaque = false };
+            var section = new GComponent { name = "DirectTargetCast.CardGroup." + group.Category, touchable = true, opaque = false };
             section.SetSize(width, group.Height);
             section.SetXY(x, y);
             var bg = new GGraph { touchable = false };
@@ -429,6 +432,15 @@ namespace DirectTargetCast.Features {
             hitArea.onClick.Set((EventCallback0)(() => {
                 if (entry.Enabled) OnSelect?.Invoke(entry.Item);
             }));
+            hitArea.onRollOver.Add((EventCallback0)(() => {
+                try {
+                    if (entry.Action is IShowHandCardInfo info) {
+                        info.ShowCardInfo(card);
+                        entry.InfoVisible = true;
+                    }
+                } catch (Exception) { entry.InfoVisible = false; }
+            }));
+            hitArea.onRollOut.Add((EventCallback0)(() => HideEntryInfo(entry)));
             tile.AddChild(hitArea);
 
             entry.Visual = card;
@@ -437,6 +449,12 @@ namespace DirectTargetCast.Features {
             entry.HitArea = hitArea;
             entry.Enabled = false;
             parent.AddChild(tile);
+        }
+
+        private static void HideEntryInfo(Entry entry) {
+            if (!entry.InfoVisible) return;
+            entry.InfoVisible = false;
+            try { (entry.Action as IShowHandCardInfo)?.HideCardInfo(); } catch (Exception) { }
         }
 
         private static void SetTouchableTree(GObject item, bool touchable) {
@@ -465,7 +483,7 @@ namespace DirectTargetCast.Features {
             }
             if (_heading != null) {
                 _heading.text = _expanded ? "快捷效果牌  ▴" : "快捷效果牌  ▾";
-                _heading.SetSize(_expanded ? PanelWidth - 28f : HeaderWidth - 28f, HeaderHeight);
+                _heading.SetSize(_expanded ? PanelWidth - 34f : HeaderWidth - 34f, HeaderHeight);
             }
             float scale = Mathf.Min(1f, Mathf.Min((_owner.width - 12f) / Mathf.Max(1f, width),
                 (_owner.height - 12f) / Mathf.Max(1f, height)));
@@ -526,6 +544,7 @@ namespace DirectTargetCast.Features {
             var root = _root;
             _root = null; _header = null; _headerBackground = null; _body = null; _heading = null;
             _confirmText = null; _confirmFrame = null; _confirmButton = null; _owner = null;
+            foreach (var entry in _entries.Values) HideEntryInfo(entry);
             _entries.Clear(); _signature = string.Empty; _bodyHeight = 0f; _expanded = false;
             _lastEnabledRefresh = -1000;
             if (root != null && !root.isDisposed) {
