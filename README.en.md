@@ -1,6 +1,6 @@
 # DirectTargetCast — Direct Target Casting for Cards and Skills
 
-**Version:** 1.4.3
+**Version:** 1.4.4
 
 **Mod ID:** `DirectTargetCast`  
 **SDK:** CesiumLoader 4.1.14
@@ -14,14 +14,15 @@ Directly aim at valid targets instead of opening the original target-selection w
 - For supported single-target skills, click the original **Use Skill** button to enter aim mode, then click a valid target. You can also hold the button, drag to a target and release.
 - Reuses the original marker line and target highlights. Releasing without a valid target cancels the aim instead of opening the native selection window.
 - A separate circular target badge appears to the left of the original button: the native healing icon for player targets and the native attack icon for monster/enemy targets. PvP always uses the attack icon.
-- The badge keeps its original custom-drawn circle, shadow, layered rings and icon; only the background palette is changed to pink. The native mark-HUD icon keeps its original aspect ratio.
-- Hovering the badge shows the current skill target type (players, monsters or enemies). It does not trigger a skill and is not covered or dimmed by the cooldown overlay.
+- The badge keeps its custom-drawn circle and shadow, with deep pink `#ff2c91`, a black outline and an opaque icon. The native mark-HUD icon keeps its original aspect ratio.
+- Hovering the badge shows the current skill target type (players, monsters or enemies) using a local tooltip that does not depend on the game's global tooltip configuration. It does not trigger a skill and is not covered or dimmed by the cooldown overlay.
 - Unsupported, multi-target or unavailable skills keep the original behavior.
 - The default shortcut is `G`; it can be changed in the game's native key-binding settings.
 
 ### Quick Effect Cards panel
 
 - Click the **Quick Effect Cards** header above the skill controls to expand or collapse the panel. The header text is larger. The panel appears as soon as the battle hand is available, even when it is not your turn; cards remain disabled until you can act.
+- The panel is temporarily hidden behind CardWindow, skill cut-in and other modal windows, but its expanded/collapsed state is preserved and restored when those windows close. Repeated card uses and skill animations no longer require reopening the panel.
 - Cards are grouped by their actual target: player (self, teammate, or self/teammate), monster, player/monster, tile, and building. Enemy-player or unusual player-target combinations use a separate player group. Each entry shows a thumbnail and copy count; hovering shows the card name.
 - Battle cards such as Attack, Defend and Counter are excluded from this panel.
 - Card thumbnails can be selected directly and show the card name on hover; building cards also show the native building details. The hit area now sits inside an interactive group container so click and hover events reach the card.
@@ -38,7 +39,7 @@ Directly aim at valid targets instead of opening the original target-selection w
 
 ### Original hand-card dragging
 
-The original hand-card drag flow remains available. Supported player, monster, tile and building cards can still use the existing drag-to-target behavior. Monster information and Buff previews remain available during physical card dragging.
+The original hand-card drag flow remains available. Supported player, monster, tile and building cards can still use the existing drag-to-target behavior. Monster information and Buff previews remain available during physical card dragging. For monster effect cards that open `BattlePreMonsterWindow`, the pre-selection window stays visible during the drag: dropping on a monster row uses that monster directly; dropping outside the preview window keeps the original `BattleSelectMonsterWindow` flow. Direct aiming at monsters on the map remains unchanged.
 
 ## Target rules
 
@@ -71,6 +72,6 @@ The shortcut can also be changed in the game's native key-binding page.
 
 ## Compatibility and validation
 
-This source update targets CesiumLoader SDK 4.1.14. The delivery is an incremental source package and does not include a compiled DLL verified in-game. The custom pink skill badge, card thumbnail click/hover behavior, visibility outside the local turn, estimated healing/damage values, red target highlights and building previews still require in-game testing. Estimates are client-side previews based on the native card description and current target state; the server remains authoritative. Cards without a parseable numeric effect value do not display an estimate.
+This source update targets CesiumLoader SDK 4.1.14. The delivery is an incremental source package and does not include a compiled DLL verified in-game. The custom pink skill badge and tooltip, panel state across modal windows, monster pre-selection drag behavior, card thumbnail click/hover behavior, visibility outside the local turn, estimated healing/damage values, red target highlights and building previews still require in-game testing. Estimates are client-side previews based on the native card description and current target state; the server remains authoritative. Cards without a parseable numeric effect value do not display an estimate.
 
 Quick target casting is not enabled in PvP, tutorial, spectator, replay or unsupported solo modes.

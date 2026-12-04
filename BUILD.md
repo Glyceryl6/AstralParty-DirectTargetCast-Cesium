@@ -1,4 +1,4 @@
-# 构建与维护 / DirectTargetCast 1.4.3
+# 构建与维护 / DirectTargetCast 1.4.4
 
 ## 构建
 
@@ -111,3 +111,14 @@ dotnet build .\DirectTargetCast.csproj -c Release
 - 标题宽度调整为 330、高度 54、字号 30，避免字号增加后文字被裁切。
 - 技能目标徽标恢复自绘圆形底座，只将原有圆形层改为粉红配色；徽标容器自身负责悬停提示，不替换为原版按钮资源。
 - `AssemblyInfo.cs` 的 ModManifest 版本与 csproj、JSON 和 ModBase 版本统一为 1.4.3。
+
+
+## v1.4.4 窗口状态、提示及怪物预选拖放
+
+- `CardSelectionPanel.Tick` 将面板可用性与当前可见状态分开：CardWindow、BattleSelectMonsterWindow、SkillWindow、模态等待层或手牌拖动期间仅隐藏根组件，不清空分组和展开状态。窗口关闭后重新显示；即使手牌 UI 层暂时被卸载并重建，也通过 `Clear(preserveExpanded: true)` 保留展开偏好。`AimService.Detach` 在临时脱离 UI 时不再销毁 `CardSelectionPanel` 实例，最终卸载时才 Dispose。
+- FairyGUI 的 `GObject.tooltips` 依赖 `UIConfig.tooltipsWin`。热更新源码未找到游戏为该属性设置默认值的调用，因此 `Features/LocalTooltip.cs` 新增本地提示组件，直接在 `GRoot` 上显示深色圆角提示，并按鼠标位置自动避开屏幕边缘。快捷卡牌悬停显示名称并继续调用原版 `IShowHandCardInfo.ShowCardInfo/HideCardInfo`；技能徽标的悬停提示显示当前目标类别。
+- 技能徽标仍是自绘圆形，不替换原版按钮资源。外层增加黑色圆形描边，主底色使用 `#ff2c91`，图标使用原始 NTexture、白色不透明显示并按原始宽高比适配。
+- 对 `CardType.Effect + CardTargetType.Target + IsContainMonster` 卡牌，拖动开始后保留原版 `CardScope(true)` 打开的 `BattlePreMonsterWindow`，不再调用 `CardScope(false)` 关闭预览。`TryGetPreMonsterTarget` 使用 `UIBattlePreMonsterWindow.list_Monster` 的实际行位置和 `UIButton_MonsterItem.data` 读取目标 ID，并再次与原版 `Card.GetTargetPlayers()` 候选列表核对。拖到预选窗口中的合法怪物行时直接调用原版 `RequestUseEffectCardC2S`；拖到预选窗口空白区域时移入原版释放区，继续由原版 `CardAction` 打开 `BattleSelectMonsterWindow`；拖到窗口以外时，原有地图玩家/怪物直接瞄准逻辑继续运行。
+- `Targeting.SetPreviewMonsterHover` 复用原版 `CharacterAnimator.OnMarkHoverEnter/Exit` 高亮；预选窗口目标提示仅显示名称和卡牌预计伤害，不重复显示怪物属性面板。
+- `Features/AimService.Cards.cs` 统一直接目标提交逻辑，预选窗口目标与原有卡图四角/鼠标命中目标共用原版请求、操作锁、已用卡牌列表和清理流程。取消、无效目标、窗口外释放及场景切换时清理预选窗口和高亮。
+- `Features/LocalTooltip.cs` 为新增文件；`CardSelectionPanel.cs`、`AimService.Cards.cs`、`AimService.Skills.cs`、`AimService.cs`、`Targeting.cs` 为修改文件。SDK 继续使用 CesiumLoader 4.1.14。
