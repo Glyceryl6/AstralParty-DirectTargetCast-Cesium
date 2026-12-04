@@ -14,6 +14,7 @@ namespace DirectTargetCast.Features {
         private UIExpression_Com_Preview? _hud;
         private GTextField? _label;
         private GTextField? _statusLabel;
+        private GTextField? _impactLabel;
         private GObject? _background;
         private string? _lastText;
         private float _baseHudWidth, _baseHudHeight;
@@ -24,7 +25,8 @@ namespace DirectTargetCast.Features {
         private bool _fault;
 
         internal void Update(NativeContext native, long targetId, int nameId, UIStringType nameType, int actionId,
-            Vector2? aimPoint = null, bool showMonsterInfo = false, bool unavailable = false) {
+            Vector2? aimPoint = null, bool showMonsterInfo = false, bool unavailable = false,
+            string? impactText = null) {
             if (targetId == 0 || _fault) { Hide(); return; }
             try {
                 var target = native.Logic?.battle.GetPlayerDataById(targetId);
@@ -52,7 +54,7 @@ namespace DirectTargetCast.Features {
                 if (string.IsNullOrEmpty(text)) text = $"给 {red} 使用 {green}";
                 bool hasMonsterInfo = showMonsterInfo && target.characterType == CharacterType.Monster && _monsterInfo.Update(target, _hud!);
                 if (!hasMonsterInfo) _monsterInfo.Hide();
-                Show(text, aimPoint, hasMonsterInfo, unavailable);
+                Show(text, aimPoint, hasMonsterInfo, unavailable, impactText);
             } catch (Exception ex) {
                 _fault = true;
                 try { Dispose(); } catch (Exception) { }
@@ -75,7 +77,7 @@ namespace DirectTargetCast.Features {
                     $"對 {red} 使用 {green}", $"{red}에게 {green} 사용");
                 if (string.IsNullOrEmpty(text)) text = $"给 {red} 使用 {green}";
                 _monsterInfo.Hide();
-                Show(text, aimPoint, false, unavailable);
+                Show(text, aimPoint, false, unavailable, null);
             } catch (Exception ex) {
                 _fault = true;
                 try { Dispose(); } catch (Exception) { }
@@ -218,11 +220,29 @@ namespace DirectTargetCast.Features {
             _statusLabel.SetSize(_baseLabelWidth, Mathf.Max(18f, _baseLabelHeight * .72f));
             _statusLabel.visible = false;
             _hud.AddChild(_statusLabel);
+
+            _impactLabel = new GTextField {
+                name = "DirectTargetCastImpactPreview",
+                touchable = false,
+                autoSize = AutoSizeType.None,
+                singleLine = true,
+                align = AlignType.Center,
+                verticalAlign = VertAlignType.Middle,
+                color = Color.white
+            };
+            var impactFormat = _label.textFormat;
+            impactFormat.bold = true;
+            impactFormat.size = Mathf.Max(12, Mathf.RoundToInt(impactFormat.size * .88f));
+            _impactLabel.textFormat = impactFormat;
+            _impactLabel.UBBEnabled = true;
+            _impactLabel.SetSize(_baseLabelWidth, Mathf.Max(18f, _baseLabelHeight * .72f));
+            _impactLabel.visible = false;
+            _hud.AddChild(_impactLabel);
             _hud.visible = false;
             root.AddChild(_hud);
             return true;
         }
-        private void Show(string text, Vector2? aimPoint, bool showMonsterInfo, bool unavailable) {
+        private void Show(string text, Vector2? aimPoint, bool showMonsterInfo, bool unavailable, string? impactText) {
             var root = GRoot.inst;
             if (_lastText != text) {
                 _label!.text = text;
@@ -243,10 +263,14 @@ namespace DirectTargetCast.Features {
             desiredWidth = Mathf.Min(desiredWidth, Mathf.Max(48f, root.width - 8f));
             float labelWidth = Mathf.Max(1f, desiredWidth - _baseLabelX - _baseLabelRightPadding);
             float labelY = hasInfo ? topPadding + infoSize.y + infoGap : _baseLabelY;
+            bool hasImpact = !string.IsNullOrWhiteSpace(impactText);
+            float impactHeight = hasImpact ? Mathf.Max(18f, _baseLabelHeight * .72f) : 0f;
+            float impactGap = hasImpact ? 2f : 0f;
+            float impactY = labelY + _baseLabelHeight + impactGap;
             float statusHeight = unavailable ? Mathf.Max(18f, _baseLabelHeight * .72f) : 0f;
             float statusGap = unavailable ? 2f : 0f;
-            float statusY = labelY + _baseLabelHeight + statusGap;
-            float desiredHeight = hasInfo || unavailable
+            float statusY = impactY + impactHeight + statusGap;
+            float desiredHeight = hasInfo || hasImpact || unavailable
                 ? statusY + statusHeight + _baseLabelBottomPadding
                 : _baseHudHeight;
 
@@ -257,6 +281,12 @@ namespace DirectTargetCast.Features {
             }
             _label!.SetXY(_baseLabelX, labelY);
             _label.SetSize(labelWidth, _baseLabelHeight);
+            if (_impactLabel != null && !_impactLabel.isDisposed) {
+                _impactLabel.SetXY(_baseLabelX, impactY);
+                _impactLabel.SetSize(labelWidth, impactHeight);
+                _impactLabel.text = hasImpact ? impactText! : string.Empty;
+                _impactLabel.visible = hasImpact;
+            }
             if (_statusLabel != null && !_statusLabel.isDisposed) {
                 _statusLabel.SetXY(_baseLabelX, statusY);
                 _statusLabel.SetSize(labelWidth, statusHeight);
@@ -290,6 +320,12 @@ namespace DirectTargetCast.Features {
             }
             _label.SetXY(_baseLabelX, _baseLabelY);
             _label.SetSize(_baseLabelWidth, _baseLabelHeight);
+            if (_impactLabel != null && !_impactLabel.isDisposed) {
+                _impactLabel.SetXY(_baseLabelX, _baseLabelY + _baseLabelHeight);
+                _impactLabel.SetSize(_baseLabelWidth, Mathf.Max(18f, _baseLabelHeight * .72f));
+                _impactLabel.visible = false;
+                _impactLabel.text = string.Empty;
+            }
             if (_statusLabel != null && !_statusLabel.isDisposed) {
                 _statusLabel.SetXY(_baseLabelX, _baseLabelY + _baseLabelHeight);
                 _statusLabel.SetSize(_baseLabelWidth, Mathf.Max(18f, _baseLabelHeight * .72f));
@@ -304,7 +340,7 @@ namespace DirectTargetCast.Features {
         }
         public void Dispose() {
             var hud = _hud;
-            _hud = null; _label = null; _statusLabel = null; _background = null; _lastText = null;
+            _hud = null; _label = null; _statusLabel = null; _impactLabel = null; _background = null; _lastText = null;
             _monsterInfo.Dispose();
             if (hud != null && !hud.isDisposed) { hud.RemoveFromParent(); hud.Dispose(); }
         }

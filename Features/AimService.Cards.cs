@@ -223,8 +223,15 @@ namespace DirectTargetCast.Features {
                 if (allowed == null) { _preview.Hide(); _targeting.Clear(); return; }
                 var hit = _targeting.DetectPanelTarget(_native, _panelTargetKind, allowed, true);
                 if (hit.Id == 0) _preview.Hide();
-                else _preview.Update(_native, hit.Id, _panelCard._config.NameID, UIStringType.Card,
-                    _panelCard._config.Id, showMonsterInfo: false, unavailable: !hit.Valid);
+                else {
+                    string? impactText = null;
+                    if (hit.Valid) {
+                        var targetData = _native.Logic?.battle.GetPlayerDataById(hit.Id);
+                        if (targetData != null) impactText = CardImpactPreview.Build(_native, _panelAction, _panelCard, targetData);
+                    }
+                    _preview.Update(_native, hit.Id, _panelCard._config.NameID, UIStringType.Card,
+                        _panelCard._config.Id, showMonsterInfo: false, unavailable: !hit.Valid, impactText: impactText);
+                }
                 ClearBuildingPreview();
             } else if (_panelKind == QuickCardKind.Land) {
                 var land = _targeting.DetectPanelLand(_native, _panelLandRange, _panelBuilding, true, out bool valid);
@@ -412,7 +419,13 @@ namespace DirectTargetCast.Features {
             var targets = _native.CardTargets(action!);
             if (targets == null || InHand(Stage.inst.touchPosition)) { HideCardTarget(); return; }
             long target = _targeting.DetectCard(_native, kind, targets, item, true, out var point);
-            _preview.Update(_native, target, item._config.NameID, UIStringType.Card, item._config.Id, point, showMonsterInfo: true);
+            string? impactText = null;
+            if (target != 0) {
+                var targetData = _native.Logic?.battle.GetPlayerDataById(target);
+                if (targetData != null) impactText = CardImpactPreview.Build(_native, action!, item, targetData);
+            }
+            _preview.Update(_native, target, item._config.NameID, UIStringType.Card, item._config.Id,
+                point, showMonsterInfo: true, impactText: impactText);
         }
         private void HideCardTarget() { _targeting.Clear(); _preview.Hide(); ClearBuildingPreview(); }
 

@@ -422,7 +422,6 @@ namespace DirectTargetCast.Features {
             var hitArea = new GGraph {
                 name = "DirectTargetCast.CardHitArea." + entry.CardId,
                 touchable = true,
-                opaque = true,
                 tooltips = entry.Name
             };
             hitArea.SetSize(TileWidth, TileHeight);
