@@ -14,13 +14,19 @@ Install CesiumLoader 4.1.14 (or a compatible later release). Put the compiled `D
 
 Drag a supported card from your hand. The large native use area is hidden during this drag, and the card art retains 82% of its original opacity. The original animated arrow is preserved without an additional reticle.
 
-Point the mouse cursor or any of the four corners of the card art at a player in the action list or a player/monster on the map. A valid cursor hit takes priority. If the cursor has no valid target, the closest valid hit corner wins. A valid target uses the original mark highlight and local colored preview. Release the left mouse button to use the card. Release outside the hand with no valid target to open the original selection or confirmation flow. Drop back into the hand to cancel.
+Point the mouse cursor or any of the four corners of the card art at a player in the action list or a player/monster on the map. A valid cursor hit takes priority. If the cursor has no valid target, the closest valid hit corner wins. A valid target uses the original mark highlight and local colored preview. When the target is a monster, its stock selection-row panel appears above the tip with HP, Max HP, ATK, DEF, state and buff icons. The panel is read-only and does not intercept targeting. Release the left mouse button to use the card. Release outside the hand with no valid target to open the original selection or confirmation flow. Drop back into the hand to cancel.
 
 Unsupported cards, cards with no explicit target and additional-choice cards retain the native drag behavior. Card 20007 retains the native flow when two targets are required. PvP remains outside this mod's scope. The mouse cursor and the four card corners are the actual hit-test points, regardless of the animated arrow's current frame.
 
 ## Active skills
 
-A label-free circular aim button appears to the left of the normal skill button when the current skill is supported. It reuses the original pink Move button resource at about 88% of its size, including its native hover and press states. It uses the game's healing icon for player-type targets and attack icon for monster or enemy targets. Enemy-type skills can target a valid enemy player or monster, as determined by the original game. Hold and drag from it to a valid target, or click it and then click the target. Press **G** to start aiming with the keyboard using the original mark-line effect. Press Esc, right click, or press the shortcut again to cancel; release without a valid target to cancel. A valid target shows the original mark HUD preview with spaced text, a red default target name and green action name. Supported UBB styling in player nicknames (including colors, gradients and bold) is preserved, with bounded font sizes and no links or images. The preview is local only and does not send a mark or quick chat message. Both buttons obey the same skill restrictions. The aim button stays hidden if the skill is unsupported or UI space/assets are unavailable.
+For supported single-target skills, the original **Use Skill** button becomes the aiming entry point; no extra skill button is created. Hold the original button and drag toward a valid target, then release to cast. Releasing without a valid target cancels the attempt and does not open the native target-selection window.
+
+- The game's native skill shortcut and the mod shortcut (default **G**) can both enter aim mode. After entering aim mode with a shortcut, click a valid target to cast. Press Esc or right-click to cancel.
+- The aim line starts at the original skill button and reuses the native marker effect. Target highlighting also uses the game's original marker callbacks.
+- Player skills can target the left action list or map characters. Monster skills target monsters on the map. Enemy-type skills remain limited to the original candidate list.
+- A valid target shows the stock marker HUD tip with a red target name and green current skill name. The tip is local only; it does not send a quick phrase or marker.
+- Unsupported, multi-target or currently unavailable skills keep the original game flow.
 
 ## Keyboard settings
 
