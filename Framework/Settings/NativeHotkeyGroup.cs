@@ -14,12 +14,15 @@ namespace DirectTargetCast.Framework.Settings {
     // Separate config, common group naming/reflow; no dependency on another Mod.
     internal sealed class NativeHotkeyGroup : IDisposable {
         internal const string Key = "skills.shortcut";
+        internal const string PanelToggleKey = "cards.panel.toggleShortcut";
         private const string GroupName = "Cesium.NativeHotkeys.direct-target-cast";
         private readonly ModConfig _config;
         private readonly Action _changed;
         private UISetting_Com_BindingList? _group;
         private UISetting_Com_BindingView? _view;
         private UISetting_Com_ButtonBind? _capture;
+        private string? _captureKey;
+        private readonly Dictionary<UISetting_Com_ButtonBind, string> _rowKeys = new Dictionary<UISetting_Com_ButtonBind, string>();
         private bool _ignoreCaptureFrame, _stageBound, _warned;
         private KeyCode[]? _keys;
 
@@ -57,7 +60,7 @@ namespace DirectTargetCast.Framework.Settings {
                 _group.SetSize(view.com_other.width, _group.height);
                 GList list = _group.binding_List;
                 list.itemRenderer = RenderRow;
-                list.numItems = 1;
+                list.numItems = 2;
                 list.ResizeToFit();
                 float height = Math.Max(_group.height, list.y + list.height + 42f);
                 _group.SetSize(view.com_other.width, height);
@@ -75,13 +78,18 @@ namespace DirectTargetCast.Framework.Settings {
         }
         private void RenderRow(int index, GObject target) {
             if (!(target is UISetting_Com_BindingItem row)) return;
-            row.txt_option.text = Local("技能瞄准", "技能瞄準", "Aim skill", "スキル照準", "스킬 조준");
-            row.binding_Item.title.text = _config.GetString(Key, "G");
+            string key = index == 0 ? Key : PanelToggleKey;
+            row.txt_option.text = index == 0
+                ? Local("技能瞄准", "技能瞄準", "Aim skill", "スキル照準", "스킬 조준")
+                : Local("快捷手牌栏展开/收起", "快捷手牌欄展開/收合", "Toggle quick-card panel", "クイックカード欄の開閉", "빠른 카드 패널 전환");
+            _rowKeys[row.binding_Item] = key;
+            row.binding_Item.title.text = _config.GetString(key, index == 0 ? "G" : "F8");
             row.binding_Item.onClick.Set(OnRowClicked);
         }
         private void OnRowClicked(EventContext context) {
-            if (!(context.sender is UISetting_Com_ButtonBind button)) return;
+            if (!(context.sender is UISetting_Com_ButtonBind button) || !_rowKeys.TryGetValue(button, out var key)) return;
             _capture = button;
+            _captureKey = key;
             _ignoreCaptureFrame = true;
             button.title.text = Local("按键（退格清除，Esc取消）", "按鍵（退格清除，Esc取消）", "Press key (Backspace clears, Esc cancels)", "キー入力 (Backspaceで解除、Escで取消)", "키 입력 (Backspace 해제, Esc 취소)");
         }
@@ -113,17 +121,22 @@ namespace DirectTargetCast.Framework.Settings {
             }
         }
         private void SaveCapture(string value) {
+            string? key = _captureKey;
             _capture = null;
-            _config.Set(Key, value);
+            _captureKey = null;
+            if (string.IsNullOrEmpty(key)) return;
+            _config.Set(key, value);
             _config.Save();
             _changed(); // In-process save does not always trigger the SDK change notification.
             RefreshRow();
         }
         private void RefreshRow() {
             var list = _group?.binding_List;
-            if (list == null || list.isDisposed || list.numChildren == 0) return;
-            if (list.GetChildAt(0) is UISetting_Com_BindingItem row) {
-                string value = _config.GetString(Key, "G");
+            if (list == null || list.isDisposed) return;
+            for (int i = 0; i < list.numChildren; i++) {
+                if (!(list.GetChildAt(i) is UISetting_Com_BindingItem row) ||
+                    !_rowKeys.TryGetValue(row.binding_Item, out var key)) continue;
+                string value = _config.GetString(key, key == Key ? "G" : "F8");
                 var chord = HotkeyChord.Parse(value);
                 if (chord.ConflictsWithGame) value += Local("（冲突）", "（衝突）", " (conflict)", " (競合)", " (충돌)");
                 if (row.binding_Item.title.text != value) row.binding_Item.title.text = value;
@@ -153,11 +166,11 @@ namespace DirectTargetCast.Framework.Settings {
         }
         private void CancelCapture() {
             if (_capture == null) return;
-            _capture = null; _ignoreCaptureFrame = false;
+            _capture = null; _captureKey = null; _ignoreCaptureFrame = false;
             RefreshRow();
         }
         internal void Clear() {
-            _capture = null; _ignoreCaptureFrame = false;
+            _capture = null; _captureKey = null; _rowKeys.Clear(); _ignoreCaptureFrame = false;
             if (_stageBound) { Stage.inst.onTouchBegin.RemoveCapture(OnOutsidePress); _stageBound = false; }
             var view = _view; _view = null;
             if (_group != null && !_group.isDisposed) { _group.RemoveFromParent(); _group.Dispose(); }

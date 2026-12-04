@@ -35,10 +35,12 @@ namespace DirectTargetCast {
                 if (config == null) return;
                 config.SetDefault("cards.enabled", true, ConfigDoc.Of("启用效果牌指向施放。", "啟用效果牌指向施放。", "Enable card targeting."));
                 config.SetDefault("skills.enabled", true, ConfigDoc.Of("启用主动技能指向施放。", "啟用主動技能指向施放。", "Enable skill targeting."));
+                config.SetDefault("cards.panel.enabled", true, ConfigDoc.Of("显示快捷效果牌面板。关闭后仍可使用原版手牌指向施放。", "顯示快捷效果牌面板。關閉後仍可使用原版手牌指向施放。", "Show the quick-card panel. Native hand-card targeting remains available when disabled."));
                 // Older config.json files may be copied into the renamed Mod directory.
                 var legacy = (KeyCode)config.GetInt("skills.shortcutKey", (int)KeyCode.B);
                 string migrated = legacy == KeyCode.None ? "None" : HotkeyChord.IsSupportedPrimary(legacy) ? HotkeyChord.DisplayKey(legacy) : "G";
                 config.SetDefault(NativeHotkeyGroup.Key, migrated, ConfigDoc.Of("技能瞄准快捷键，在游戏按键设置中修改（支持组合键、None）。", "技能瞄準快捷鍵，在遊戲按鍵設定中修改（支援組合鍵、None）。", "Skill aim shortcut; edit in the game's keyboard settings (chords and None supported)."));
+                config.SetDefault(NativeHotkeyGroup.PanelToggleKey, "F8", ConfigDoc.Of("快捷手牌栏展开/收起快捷键，在游戏按键设置中修改。", "快捷手牌欄展開/收合快捷鍵，在遊戲按鍵設定中修改。", "Quick-card panel expand/collapse shortcut; edit in the game's keyboard settings."));
                 config.SaveIfDirty();
                 _config = config;
                 ReloadConfiguration();
@@ -50,7 +52,9 @@ namespace DirectTargetCast {
         }
         private void ReloadConfiguration() {
             if (_config == null || _service == null) return;
-            _service.Configure(_config.GetBool("cards.enabled", true), _config.GetBool("skills.enabled", true), _config.GetString(NativeHotkeyGroup.Key, "G"));
+            _service.Configure(_config.GetBool("cards.enabled", true), _config.GetBool("skills.enabled", true),
+                _config.GetString(NativeHotkeyGroup.Key, "G"), _config.GetBool("cards.panel.enabled", true),
+                _config.GetString(NativeHotkeyGroup.PanelToggleKey, "F8"));
         }
         public override void OnConfigChanged() {
             EnsureConfiguration();

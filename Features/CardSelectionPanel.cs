@@ -80,6 +80,7 @@ namespace DirectTargetCast.Features {
         internal Action? OnConfirm;
         internal bool Expanded => _expanded;
         internal GObject? Root => _root;
+        internal void ToggleExpanded() => _expanded = !_expanded;
 
         internal bool ContainsPointer {
             get {
@@ -298,10 +299,13 @@ namespace DirectTargetCast.Features {
                 Entry? existing = null;
                 foreach (var entry in group.Entries) if (entry.CardId == config.Id) { existing = entry; break; }
                 if (existing != null) existing.Count++;
-                else group.Entries.Add(new Entry {
-                    Item = item, CardId = config.Id, Count = 1,
-                    Name = config.NameID.GetLocal(UIStringType.Card) ?? config.Id.ToString()
-                });
+                else {
+                    logic.card.cardActions.TryGetValue(config.Id, out var cardAction);
+                    group.Entries.Add(new Entry {
+                        Item = item, CardId = config.Id, Count = 1, Action = cardAction,
+                        Name = config.NameID.GetLocal(UIStringType.Card) ?? config.Id.ToString()
+                    });
+                }
             }
 
             var groups = new List<Group>(grouped.Values);

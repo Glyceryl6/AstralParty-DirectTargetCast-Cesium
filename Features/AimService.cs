@@ -14,18 +14,22 @@ namespace DirectTargetCast.Features {
         private readonly CardAimVisual _cardVisual = new CardAimVisual();
         private readonly CardSelectionPanel _cardPanel = new CardSelectionPanel();
         private readonly TargetRules _rules;
-        private bool _cardsEnabled, _skillsEnabled, _disposed;
-        private HotkeyChord _shortcut;
+        private bool _cardsEnabled, _skillsEnabled, _panelEnabled, _disposed;
+        private HotkeyChord _shortcut, _panelToggleShortcut;
         private string _shortcutText = "";
+        private int _lastPanelToggleFrame = -1;
         private long _attempted, _roomId, _roomTime;
         private UIHandCardPanel? _attachedView;
         private bool _cardFault, _skillFault, _panelTouchBound;
         internal AimService(TargetRules rules) { _rules = rules; }
-        internal void Configure(bool cards, bool skills, string shortcut) {
-            if (!cards) ClearCards();
+        internal void Configure(bool cards, bool skills, string shortcut, bool panelEnabled, string panelToggleShortcut) {
+            if (!cards) ClearCards(preservePanelExpanded: true);
+            else if (!panelEnabled) ClearQuickCardPanel(preserveExpanded: true);
             if (!skills || shortcut != _shortcutText) ClearSkillAim();
             if (!skills) RemoveSkillHooks();
-            _cardsEnabled = cards; _skillsEnabled = skills; _shortcutText = shortcut; _shortcut = HotkeyChord.Parse(shortcut);
+            _cardsEnabled = cards; _skillsEnabled = skills; _panelEnabled = panelEnabled;
+            _shortcutText = shortcut; _shortcut = HotkeyChord.Parse(shortcut);
+            _panelToggleShortcut = HotkeyChord.Parse(panelToggleShortcut);
         }
         internal void Tick() {
             if (_disposed) return;
