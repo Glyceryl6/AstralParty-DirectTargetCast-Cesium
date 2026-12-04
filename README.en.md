@@ -1,6 +1,6 @@
 # DirectTargetCast — Direct Target Casting for Cards and Skills
 
-**Version:** 1.4.1
+**Version:** 1.4.2
 
 **Mod ID:** `DirectTargetCast`  
 **SDK:** CesiumLoader 4.1.14
@@ -14,7 +14,8 @@ Directly aim at valid targets instead of opening the original target-selection w
 - For supported single-target skills, click the original **Use Skill** button to enter aim mode, then click a valid target. You can also hold the button, drag to a target and release.
 - Reuses the original marker line and target highlights. Releasing without a valid target cancels the aim instead of opening the native selection window.
 - A separate circular target badge appears to the left of the original button: the native healing icon for player targets and the native attack icon for monster/enemy targets. PvP always uses the attack icon.
-- The badge is passive, is not part of the original button, and is not covered or dimmed by the cooldown overlay.
+- The badge reuses the original pink mark-button skin and its hover/pressed states. The native mark-HUD icon keeps its original aspect ratio.
+- Hovering the badge shows the current skill target type (players, monsters or enemies). It does not trigger a skill and is not covered or dimmed by the cooldown overlay.
 - Unsupported, multi-target or unavailable skills keep the original behavior.
 - The default shortcut is `G`; it can be changed in the game's native key-binding settings.
 
@@ -23,6 +24,7 @@ Directly aim at valid targets instead of opening the original target-selection w
 - Click the **Quick Effect Cards** header above the skill controls to expand or collapse the panel.
 - Cards are grouped by their actual target: player (self, teammate, or self/teammate), monster, player/monster, tile, and building. Enemy-player or unusual player-target combinations use a separate player group. Each entry shows a thumbnail and copy count; hovering shows the card name.
 - Battle cards such as Attack, Defend and Counter are excluded from this panel.
+- Card thumbnails can now be selected directly and show the card name on hover. Their alignment and size, as well as category-title text, are enlarged.
 - Select a card to enter its corresponding action:
   - **Player/monster target:** shows the native marker line; click a valid highlighted target to use the card.
   - **Tile target:** highlights the tile; click a valid tile to use the card.
@@ -32,6 +34,7 @@ Directly aim at valid targets instead of opening the original target-selection w
 - An invalid target is highlighted red and displays **Unavailable** below the target prompt. Clicking it does nothing and keeps the aim line visible.
 - Clicking a non-target area cancels the current aim. Selecting another card replaces the previous selection.
 - Panel aiming shows only the target/card prompt; it does not show the monster information panel used during physical card dragging.
+- When aiming at a teammate or monster, an estimated healing/damage value appears below the target prompt. This works both for physical hand-card dragging and the quick panel. Monster damage includes the current effects of Ninja Throwing Darts, Piercing Gun, Mark, Reverse Scale, Fragile Core, Ashes and Stabilization Core.
 
 ### Original hand-card dragging
 
@@ -68,6 +71,6 @@ The shortcut can also be changed in the game's native key-binding page.
 
 ## Compatibility and validation
 
-This source update targets CesiumLoader SDK 4.1.14. The delivery is an incremental source package and does not include a compiled DLL verified in-game. Skill click/drag events, panel layout, red target highlights and building previews still require in-game testing.
+This source update targets CesiumLoader SDK 4.1.14. The delivery is an incremental source package and does not include a compiled DLL verified in-game. The skill badge, card thumbnail click/hover behavior, estimated healing/damage values, red target highlights and building previews still require in-game testing. Estimates are client-side previews based on the native card description and current target state; the server remains authoritative. Cards without a parseable numeric effect value do not display an estimate.
 
 Quick target casting is not enabled in PvP, tutorial, spectator, replay or unsupported solo modes.
