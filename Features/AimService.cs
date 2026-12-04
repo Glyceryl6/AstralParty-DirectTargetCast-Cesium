@@ -62,9 +62,17 @@ namespace DirectTargetCast.Features {
             RemoveSkillHooks();
         }
         private void Detach(bool preserveSkillVisual = false) {
-            ClearCards(); _cardPanel.Dispose(); _cardLine.Dispose(); _cardVisual.Dispose(); RemoveSkillHooks(restoreVisual: !preserveSkillVisual);
+            // A hand-card panel can be temporarily hidden by CardWindow, SkillWindow or
+            // another scene layer. Preserve its expanded preference while detaching UI.
+            ClearCards(preservePanelExpanded: true);
+            _cardLine.Dispose(); _cardVisual.Dispose(); RemoveSkillHooks(restoreVisual: !preserveSkillVisual);
             ClearSkillAim(); _preview.Dispose(); _attachedView = null;
         }
-        public void Dispose() { if (_disposed) return; _disposed = true; Detach(); }
+        public void Dispose() {
+            if (_disposed) return;
+            _disposed = true;
+            Detach();
+            _cardPanel.Dispose();
+        }
     }
 }

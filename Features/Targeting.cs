@@ -143,6 +143,16 @@ namespace DirectTargetCast.Features {
             return new TargetHit(id, valid);
         }
 
+        internal void SetPreviewMonsterHover(NativeContext native, long targetId, bool valid) {
+            var target = native.Logic?.battle.GetPlayerDataById(targetId);
+            var actor = target?.CharacterInst?.characterAnimator;
+            if (target?.characterType != CharacterType.Monster || actor == null) {
+                Clear();
+                return;
+            }
+            SetHover(null, actor, valid);
+        }
+
         internal UnitLand? DetectLand(NativeContext native, int range, bool building, bool show) {
             UnitLand? candidate = DetectLandCandidate(native, range, building, out bool valid);
             if (show) SetLandHover(valid ? candidate : null, true);

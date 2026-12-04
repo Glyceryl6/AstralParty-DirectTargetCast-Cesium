@@ -6,6 +6,7 @@ using Core.Unit;
 using CesiumLoader.SDK.Logging;
 using FairyGUI;
 using GameLogic;
+using Google.Protobuf.Collections;
 using Tools;
 using UI;
 using UnityEngine;
@@ -159,22 +160,30 @@ namespace DirectTargetCast.Features {
         }
 
         private void TickQuickCardPanel() {
-            bool visible = _cardsEnabled && !_cardFault && !_panelFault && _dragCard == null && GObject.draggingObject == null &&
-                _native.Cards != null && _native.Cards.Count > 0 && !GRoot.inst.hasModalWindow && !GRoot.inst.modalWaiting &&
-                !UIManager.inst.cardWindow.isShowing && !UIManager.inst.battleSelectMonster.isShowing;
-            if (!visible) { ClearQuickCardPanel(); return; }
+            bool available = _cardsEnabled && !_cardFault && !_panelFault &&
+                _native.Cards != null;
+            if (!available) { ClearQuickCardPanel(); return; }
+
+            // Hide the panel behind result/selection/cut-in windows, but keep the panel
+            // instance and its expanded state. The same expanded layout returns when the
+            // temporary window closes, including between repeated card uses.
+            bool visible = _dragCard == null && GObject.draggingObject == null &&
+                !GRoot.inst.hasModalWindow && !GRoot.inst.modalWaiting &&
+                !UIManager.inst.cardWindow.isShowing && !UIManager.inst.battleSelectMonster.isShowing &&
+                !UIManager.inst.skill.isShowing;
             try {
+                if (!visible && (_panelAim || _panelSelfConfirm)) ClearQuickCardSelection();
                 _cardPanel.OnSelect = OnQuickCardSelected;
                 _cardPanel.OnConfirm = ConfirmQuickSelfCard;
                 bool confirmEnabled = _panelSelfConfirm && _panelCard != null && IsQuickCardUsable(_panelCard);
-                _cardPanel.Tick(_native, true, IsQuickCardUsable, _panelCard, confirmEnabled, _panelAim);
+                _cardPanel.Tick(_native, visible, IsQuickCardUsable, _panelCard, confirmEnabled, _panelAim);
                 _targeting.IgnoredUiObject = _cardPanel.Root;
                 if (!_panelTouchBound) {
                     Stage.inst.onTouchEnd.AddCapture(OnQuickCardTouchEnd);
                     _panelTouchBound = true;
                 }
                 if (_panelAim && !_cardPanel.Expanded) ClearQuickCardSelection();
-                if (_panelAim) UpdateQuickCardAim();
+                if (_panelAim && visible) UpdateQuickCardAim();
             } catch (Exception ex) { FailQuickCardPanel(ex); }
         }
 
@@ -342,10 +351,10 @@ namespace DirectTargetCast.Features {
             _targeting.Clear(); _preview.Hide(); _cardLine.Hide(); ClearBuildingPreview();
         }
 
-        private void ClearQuickCardPanel() {
+        private void ClearQuickCardPanel(bool preserveExpanded = false) {
             ClearQuickCardSelection();
             _cardLine.Hide();
-            _cardPanel.Clear();
+            _cardPanel.Clear(preserveExpanded);
             _targeting.IgnoredUiObject = null;
             if (_panelTouchBound) {
                 Stage.inst.onTouchEnd.RemoveCapture(OnQuickCardTouchEnd);
@@ -393,8 +402,14 @@ namespace DirectTargetCast.Features {
                 // before the first frame of actual drag motion. The arrow remains the original effect.
                 _cardVisual.Begin(_dragView, item);
                 _dragVisualStarted = true;
-                item.CardScope(false);
-                _native.CloseCardPreview();
+                if (IsMonsterPreviewCard(item)) {
+                    // Keep the native pre-selection list visible while dragging. Its rows are
+                    // also valid drop targets; dropping elsewhere still falls back to CardAction.
+                    if (!UIManager.inst.battlePreMonster.isShowing) item.CardScope(true);
+                } else {
+                    item.CardScope(false);
+                    _native.CloseCardPreview();
+                }
             } catch (Exception ex) { FailCard(ex); }
         }
         private void OnCardMove(EventContext e) {
@@ -409,17 +424,31 @@ namespace DirectTargetCast.Features {
             _cardVisual.KeepHidden();
             if (!IsSameCardAction(item)) { HideCardTarget(); return; }
             // The preview may have finished loading asynchronously after native CardScope(true).
-            _native.CloseCardPreview();
+            // Monster-target cards keep BattlePreMonsterWindow open during the drag; all other
+            // cards continue to close the native hover preview as before.
+            bool keepMonsterPreview = IsMonsterPreviewCard(item);
+            if (!keepMonsterPreview) _native.CloseCardPreview();
             if (GetLandCard(item, out var landAction, out bool building, out int range)) {
+                _native.CloseCardPreview();
                 _preview.Hide();
                 var land = InHand(Stage.inst.touchPosition) ? null : _targeting.DetectLand(_native, range, building, true);
                 UpdateBuildingPreview(landAction as Card_Building, land);
                 return;
             }
             ClearBuildingPreview();
-            if (!GetCard(item, out var action, out TargetKind kind)) { HideCardTarget(); return; }
+            if (!GetCard(item, out var action, out TargetKind kind)) { _native.CloseCardPreview(); HideCardTarget(); return; }
             var targets = _native.CardTargets(action!);
             if (targets == null || InHand(Stage.inst.touchPosition)) { HideCardTarget(); return; }
+            if (keepMonsterPreview && TryGetPreMonsterTarget(targets, out long previewTarget, out bool previewValid)) {
+                _targeting.SetPreviewMonsterHover(_native, previewTarget, previewValid);
+                string? previewImpact = null;
+                var previewData = _native.Logic?.battle.GetPlayerDataById(previewTarget);
+                if (previewValid && previewData != null) previewImpact = CardImpactPreview.Build(_native, action!, item, previewData);
+                _preview.Update(_native, previewTarget, item._config.NameID, UIStringType.Card,
+                    item._config.Id, showMonsterInfo: false, unavailable: !previewValid, impactText: previewImpact);
+                return;
+            }
+            if (keepMonsterPreview) _targeting.Clear();
             long target = _targeting.DetectCard(_native, kind, targets, item, true, out var point);
             string? impactText = null;
             if (target != 0) {
@@ -429,6 +458,61 @@ namespace DirectTargetCast.Features {
             _preview.Update(_native, target, item._config.NameID, UIStringType.Card, item._config.Id,
                 point, showMonsterInfo: true, impactText: impactText);
         }
+        private static bool IsMonsterPreviewCard(UIHandCard_Button_Card item) {
+            if (item == null || item.isDisposed || item._config == null) return false;
+            return item._config.CardType == CardType.Effect && item._config.CardTargetType == CardTargetType.Target &&
+                item._config.IsContainMonster;
+        }
+
+        // Returns true only when the pointer is over an actual row in the native
+        // BattlePreMonsterWindow list. The preview list is read-only (targetCount=0),
+        // so use its displayed item bounds instead of enabling its click handlers.
+        private bool TryGetPreMonsterTarget(RepeatedField<long>? allowed, out long targetId, out bool valid) {
+            targetId = 0;
+            valid = false;
+            if (!UIManager.hasInstance) return false;
+            var preview = UIManager.inst.battlePreMonster;
+            if (preview == null || preview.isDisposed || !preview.isShowing ||
+                !(preview.contentPane is UIBattlePreMonsterWindow view) || view.list_Monster == null) return false;
+            Vector2 point = Stage.inst.touchPosition;
+            if (!Targeting.Contains(view.list_Monster, point)) return false;
+            for (int i = view.list_Monster.numChildren - 1; i >= 0; i--) {
+                if (!(view.list_Monster.GetChildAt(i) is UIButton_MonsterItem row) || !Targeting.Contains(row, point)) continue;
+                long id = row.data is long value ? value : row.data is int number ? number : 0L;
+                if (id == 0L) return false;
+                var data = _native.Logic?.battle.GetPlayerDataById(id);
+                if (data?.characterType != CharacterType.Monster) return false;
+                targetId = id;
+                valid = data.CharacterInst != null && allowed != null && allowed.Contains(id);
+                return true;
+            }
+            return false;
+        }
+
+        private bool IsPointerInsidePreMonsterWindow() {
+            if (!UIManager.hasInstance) return false;
+            var preview = UIManager.inst.battlePreMonster;
+            return preview != null && !preview.isDisposed && preview.isShowing &&
+                preview.contentPane != null && Targeting.Contains(preview.contentPane, Stage.inst.touchPosition);
+        }
+
+        private void SubmitDraggedTarget(UIHandCard_Button_Card item, long sn, long targetId,
+            TargetKind kind, ref bool retained, ref bool sendStarted) {
+            _attempted = sn;
+            item.onDragEnd.Retain(); _lockedCard = item; retained = true;
+            MarkInputConsume.Consume();
+            _native.View!.launchHotZone.selectedIndex = 0;
+            item.CardScope(false);
+            _native.CloseCardPreview();
+            _native.Forbid();
+            _native.Self!.cardContainer.PreUseCardGuid = _dragGuid;
+            item.com_Card.visible = false;
+            _native.MoveUsedCard(item);
+            sendStarted = true;
+            _native.Logic!.card.RequestUseEffectCardC2S(sn, item._config.Id, new List<long> { targetId });
+            if (kind == TargetKind.Player) _native.Logic.action.playerAction = PlayerActionEnum.NONE;
+        }
+
         private void HideCardTarget() { _targeting.Clear(); _preview.Hide(); ClearBuildingPreview(); }
 
         private void UpdateBuildingPreview(Card_Building? action, UnitLand? land) {
@@ -530,6 +614,23 @@ namespace DirectTargetCast.Features {
                     return;
                 }
 
+                if (playerTarget && IsMonsterPreviewCard(item)) {
+                    var previewAllowed = _native.CardTargets(action!);
+                    bool previewRowHit = TryGetPreMonsterTarget(previewAllowed, out long previewTarget, out bool previewValid);
+                    if (previewRowHit) {
+                        if (previewTarget != 0L && previewValid)
+                            SubmitDraggedTarget(item, sn, previewTarget, playerKind, ref retained, ref sendStarted);
+                        else
+                            MoveOutsideHotZone(item);
+                        return;
+                    }
+                    if (IsPointerInsidePreMonsterWindow()) {
+                        _native.CloseCardPreview();
+                        if (!MoveIntoHotZone(item)) MoveOutsideHotZone(item);
+                        return;
+                    }
+                }
+
                 _native.CloseCardPreview();
                 if (landTarget) {
                     var land = _targeting.DetectLand(_native, landRange, landBuilding, false);
@@ -568,18 +669,7 @@ namespace DirectTargetCast.Features {
                     if (!MoveIntoHotZone(item)) MoveOutsideHotZone(item);
                     return;
                 }
-                _attempted = sn;
-                item.onDragEnd.Retain(); _lockedCard = item; retained = true;
-                MarkInputConsume.Consume();
-                _native.View!.launchHotZone.selectedIndex = 0;
-                item.CardScope(false);
-                _native.Forbid();
-                _native.Self!.cardContainer.PreUseCardGuid = _dragGuid;
-                item.com_Card.visible = false;
-                _native.MoveUsedCard(item);
-                sendStarted = true;
-                _native.Logic!.card.RequestUseEffectCardC2S(sn, item._config.Id, new List<long> { target });
-                if (playerKind == TargetKind.Player) _native.Logic.action.playerAction = PlayerActionEnum.NONE;
+                SubmitDraggedTarget(item, sn, target, playerKind, ref retained, ref sendStarted);
             } catch (Exception ex) {
                 if (!retained && !item.isDisposed) {
                     try { MoveOutsideHotZone(item); } catch (Exception) { item.onDragEnd.Retain(); _lockedCard = item; retained = true; }
@@ -616,7 +706,15 @@ namespace DirectTargetCast.Features {
             bool resume = resumeNativeDrag && card != null && ReferenceEquals(GObject.draggingObject, card);
             _dragCard = null; _dragView = null; _dragSn = 0; _dragHasHandBounds = false; _dragVisualStarted = false;
             try { _cardVisual.Restore(resume); }
-            finally { if (card != null) HideCardTarget(); }
+            finally {
+                if (card != null) {
+                    if (IsMonsterPreviewCard(card)) {
+                        try { card.CardScope(false); } catch (Exception) { }
+                        try { _native.CloseCardPreview(); } catch (Exception) { }
+                    }
+                    HideCardTarget();
+                }
+            }
         }
         private void ReleaseCardDragLock() {
             if (_lockedCard == null) return;
@@ -631,9 +729,9 @@ namespace DirectTargetCast.Features {
             item.onDragStart.RemoveCapture(OnCardStart); item.onDragStart.Remove(OnCardStarted);
             item.onDragMove.Remove(OnCardMove); item.onDragEnd.RemoveCapture(OnCardEnd);
         }
-        private void ClearCards() {
+        private void ClearCards(bool preservePanelExpanded = false) {
             ReleaseCardDragLock(); CancelCardAim(resumeNativeDrag: true);
-            ClearQuickCardPanel();
+            ClearQuickCardPanel(preservePanelExpanded);
             _panelFault = false;
             foreach (var item in _boundCards) Unbind(item);
             _boundCards.Clear();

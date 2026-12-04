@@ -61,6 +61,7 @@ namespace DirectTargetCast.Features {
         }
 
         private readonly Dictionary<int, Entry> _entries = new Dictionary<int, Entry>();
+        private readonly LocalTooltip _tooltip = new LocalTooltip();
         private GComponent? _root;
         private GComponent? _header;
         private GGraph? _headerBackground;
@@ -116,18 +117,28 @@ namespace DirectTargetCast.Features {
         internal void Tick(NativeContext native, bool visible,
             Func<UIHandCard_Button_Card, bool> canUse,
             UIHandCard_Button_Card? selected, bool canConfirm, bool aiming) {
-            if (!visible || native?.View == null || native.Cards == null || native.Cards.Count == 0) {
+            if (native?.View == null || native.Cards == null) {
                 Clear(); return;
             }
             try {
                 string signature = MakeSignature(native.Cards);
                 if (_root == null || _root.isDisposed || _owner != GRoot.inst || !_root.onStage) {
-                    Clear();
+                    // Some game windows temporarily detach/recreate UI layers. Rebuild the
+                    // panel without losing the player's expanded/collapsed preference.
+                    bool wasExpanded = _expanded;
+                    Clear(preserveExpanded: true);
                     if (!TryBuild()) return;
+                    _expanded = wasExpanded;
                     signature = string.Empty;
                 }
                 if (signature != _signature) Rebuild(native);
                 if (_root == null || _owner == null || _body == null || _header == null) return;
+                _root.visible = visible;
+                if (visible) _tooltip.Tick();
+                else {
+                    _tooltip.Hide();
+                    foreach (var entry in _entries.Values) HideEntryInfo(entry);
+                }
 
                 if (Time.frameCount - _lastEnabledRefresh >= 8) {
                     foreach (var entry in _entries.Values) {
@@ -154,7 +165,7 @@ namespace DirectTargetCast.Features {
 
                 Layout(native.View.com_Skill?.btn_Skill);
             } catch (Exception) {
-                Clear();
+                Clear(preserveExpanded: true);
                 throw;
             }
         }
@@ -425,7 +436,7 @@ namespace DirectTargetCast.Features {
             var hitArea = new GGraph {
                 name = "DirectTargetCast.CardHitArea." + entry.CardId,
                 touchable = true,
-                tooltips = entry.Name
+                tooltips = string.Empty
             };
             hitArea.SetSize(TileWidth, TileHeight);
             hitArea.DrawRect(TileWidth, TileHeight, 1, Color.clear, new Color(1f, 1f, 1f, .002f));
@@ -433,6 +444,7 @@ namespace DirectTargetCast.Features {
                 if (entry.Enabled) OnSelect?.Invoke(entry.Item);
             }));
             hitArea.onRollOver.Add((EventCallback0)(() => {
+                _tooltip.Show(entry.Name);
                 try {
                     if (entry.Action is IShowHandCardInfo info) {
                         info.ShowCardInfo(card);
@@ -440,7 +452,10 @@ namespace DirectTargetCast.Features {
                     }
                 } catch (Exception) { entry.InfoVisible = false; }
             }));
-            hitArea.onRollOut.Add((EventCallback0)(() => HideEntryInfo(entry)));
+            hitArea.onRollOut.Add((EventCallback0)(() => {
+                _tooltip.Hide();
+                HideEntryInfo(entry);
+            }));
             tile.AddChild(hitArea);
 
             entry.Visual = card;
@@ -540,12 +555,14 @@ namespace DirectTargetCast.Features {
             return field;
         }
 
-        internal void Clear() {
+        internal void Clear(bool preserveExpanded = false) {
             var root = _root;
             _root = null; _header = null; _headerBackground = null; _body = null; _heading = null;
             _confirmText = null; _confirmFrame = null; _confirmButton = null; _owner = null;
+            _tooltip.Hide();
             foreach (var entry in _entries.Values) HideEntryInfo(entry);
-            _entries.Clear(); _signature = string.Empty; _bodyHeight = 0f; _expanded = false;
+            _entries.Clear(); _signature = string.Empty; _bodyHeight = 0f;
+            if (!preserveExpanded) _expanded = false;
             _lastEnabledRefresh = -1000;
             if (root != null && !root.isDisposed) {
                 root.RemoveFromParent();
@@ -553,6 +570,9 @@ namespace DirectTargetCast.Features {
             }
         }
 
-        public void Dispose() => Clear();
+        public void Dispose() {
+            Clear();
+            _tooltip.Dispose();
+        }
     }
 }
