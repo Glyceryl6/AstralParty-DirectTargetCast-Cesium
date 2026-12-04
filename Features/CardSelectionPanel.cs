@@ -10,13 +10,13 @@ using UnityEngine;
 namespace DirectTargetCast.Features {
     /// <summary>Expandable quick-use panel. All objects are owned by this mod.</summary>
     internal sealed class CardSelectionPanel : IDisposable {
-        private const float PanelWidth = 560f;
-        private const float HeaderWidth = 258f;
+        private const float PanelWidth = 680f;
+        private const float HeaderWidth = 282f;
         private const float HeaderHeight = 46f;
-        private const float TileWidth = 68f;
-        private const float TileHeight = 96f;
-        private const float CardWidth = 58f;
-        private const float CardHeight = 80f;
+        private const float TileWidth = 82f;
+        private const float TileHeight = 118f;
+        private const float CardWidth = 72f;
+        private const float CardHeight = 98f;
         private const int CardsPerGroupRow = 3;
 
         private static readonly Color Border = new Color(.98f, .79f, .42f, 1f);
@@ -36,6 +36,7 @@ namespace DirectTargetCast.Features {
             internal UICom_Card Visual = null!;
             internal GComponent Tile = null!;
             internal GGraph Frame = null!;
+            internal GGraph HitArea = null!;
             internal bool Enabled;
         }
 
@@ -97,7 +98,8 @@ namespace DirectTargetCast.Features {
                 for (GObject? node = target; node != null; node = node.parent) {
                     if (ReferenceEquals(node, _header) || ReferenceEquals(node, _confirmButton)) return true;
                     foreach (var entry in _entries.Values)
-                        if (ReferenceEquals(node, entry.Tile) || ReferenceEquals(node, entry.Visual)) return true;
+                        if (ReferenceEquals(node, entry.Tile) || ReferenceEquals(node, entry.Visual) ||
+                            ReferenceEquals(node, entry.HitArea)) return true;
                     if (ReferenceEquals(node, _root)) break;
                 }
                 return false;
@@ -247,7 +249,7 @@ namespace DirectTargetCast.Features {
             var header = new GComponent { name = "DirectTargetCast.QuickCardHeader", touchable = true, opaque = true };
             header.SetSize(HeaderWidth, HeaderHeight);
             _headerBackground = AddRect(header, HeaderWidth, HeaderHeight, 2, HeaderFill);
-            _heading = AddText(header, "快捷效果牌  ▾", 21, 15f, 0f, HeaderWidth - 28f, HeaderHeight,
+            _heading = AddText(header, "快捷效果牌  ▾", 22, 15f, 0f, HeaderWidth - 28f, HeaderHeight,
                 PrimaryText, bold: true);
             header.onClick.Set((EventCallback0)(() => _expanded = !_expanded));
             root.AddChild(header);
@@ -325,7 +327,7 @@ namespace DirectTargetCast.Features {
             _confirmFrame.SetSize(148f, 38f);
             _confirmFrame.DrawRect(148f, 38f, 2, Border, DisabledFill);
             _confirmButton.AddChild(_confirmFrame);
-            _confirmText = AddText(_confirmButton, "选择卡牌", 19, 4f, 0f, 140f, 38f,
+            _confirmText = AddText(_confirmButton, "选择卡牌", 20, 4f, 0f, 140f, 38f,
                 PrimaryText, center: true, bold: true);
             _confirmButton.SetXY(PanelWidth - 164f, confirmY);
             _confirmButton.onClick.Set((EventCallback0)(() => OnConfirm?.Invoke()));
@@ -343,7 +345,7 @@ namespace DirectTargetCast.Features {
             bg.SetSize(width, group.Height);
             bg.DrawRect(width, group.Height, 1, new Color(.43f, .48f, .56f, .66f), GroupFill);
             section.AddChild(bg);
-            AddText(section, CategoryName(group.Category), 18, 10f, 2f, width - 18f, 25f,
+            AddText(section, CategoryName(group.Category), 20, 10f, 2f, width - 18f, 25f,
                 SecondaryText, bold: true);
 
             for (int i = 0; i < group.Entries.Count; i++) {
@@ -365,8 +367,9 @@ namespace DirectTargetCast.Features {
             var card = UICom_Card.CreateInstance();
             if (card == null) throw new InvalidOperationException("无法创建卡牌缩略图组件");
             card.name = "DirectTargetCast.CardImage." + entry.CardId;
-            card.touchable = true;
-            card.tooltips = entry.Name;
+            card.touchable = false;
+            card.tooltips = string.Empty;
+            SetTouchableTree(card, false);
 
             var config = entry.Item._config;
             var action = logic.card.cardActions.TryGetValue(config.Id, out var found) ? found : null;
@@ -383,33 +386,68 @@ namespace DirectTargetCast.Features {
             } catch (Exception) {
                 // Keep the selection list usable even if one card's artwork cannot be rendered.
             }
+            // RendererCardInRoom may refresh child widgets; make sure none of them can
+            // steal the click or display a competing tooltip above our hit surface.
+            SetTouchableTree(card, false);
 
             float sourceWidth = Mathf.Max(1f, card.width);
             float sourceHeight = Mathf.Max(1f, card.height);
             float scale = Mathf.Min(CardWidth / sourceWidth, CardHeight / sourceHeight);
+            float renderedWidth = sourceWidth * scale;
+            float renderedHeight = sourceHeight * scale;
             card.SetScale(scale, scale);
-            card.SetXY((TileWidth - card.width) * .5f, 1f);
+            // SetScale does not change GObject.width/height. Position with the rendered
+            // dimensions so the thumbnail stays centered instead of drifting left.
+            card.SetXY((TileWidth - renderedWidth) * .5f,
+                2f + (CardHeight - renderedHeight) * .5f, true);
             tile.AddChild(card);
 
             var countBg = new GGraph { touchable = false };
-            countBg.SetSize(28f, 18f);
-            countBg.SetXY(1f, TileHeight - 19f);
-            countBg.DrawRect(28f, 18f, 1, Border, new Color(.025f, .03f, .045f, .94f));
+            countBg.SetSize(30f, 20f);
+            countBg.SetXY(1f, TileHeight - 21f);
+            countBg.DrawRect(30f, 20f, 1, Border, new Color(.025f, .03f, .045f, .94f));
             tile.AddChild(countBg);
-            var count = AddText(tile, entry.Count > 1 ? entry.Count.ToString() : "1", 14,
-                2f, TileHeight - 19f, 26f, 18f, PrimaryText, center: true, bold: true);
+            AddText(tile, entry.Count > 1 ? entry.Count.ToString() : "1", 16,
+                2f, TileHeight - 21f, 28f, 20f, PrimaryText, center: true, bold: true);
 
             var frame = new GGraph { touchable = false };
             frame.SetSize(TileWidth, TileHeight);
             frame.DrawRect(TileWidth, TileHeight, 3, Border, Color.clear);
             frame.visible = false;
             tile.AddChild(frame);
+
+            // The rendered UICom_Card contains its own children, so a click listener on
+            // the parent tile is not guaranteed to receive the event. A transparent hit
+            // surface on top owns both click selection and the built-in FairyGUI tooltip.
+            var hitArea = new GGraph {
+                name = "DirectTargetCast.CardHitArea." + entry.CardId,
+                touchable = true,
+                opaque = true,
+                tooltips = entry.Name
+            };
+            hitArea.SetSize(TileWidth, TileHeight);
+            hitArea.DrawRect(TileWidth, TileHeight, 1, Color.clear, new Color(1f, 1f, 1f, .002f));
+            hitArea.onClick.Set((EventCallback0)(() => {
+                if (entry.Enabled) OnSelect?.Invoke(entry.Item);
+            }));
+            tile.AddChild(hitArea);
+
             entry.Visual = card;
             entry.Tile = tile;
             entry.Frame = frame;
+            entry.HitArea = hitArea;
             entry.Enabled = false;
-            tile.onClick.Set((EventCallback0)(() => OnSelect?.Invoke(entry.Item)));
             parent.AddChild(tile);
+        }
+
+        private static void SetTouchableTree(GObject item, bool touchable) {
+            if (item == null || item.isDisposed) return;
+            item.touchable = touchable;
+            if (!touchable) item.tooltips = string.Empty;
+            if (item is GComponent component) {
+                for (int i = 0; i < component.numChildren; i++)
+                    SetTouchableTree(component.GetChildAt(i), touchable);
+            }
         }
 
         private void Layout(UIHandCard_Button_Skill? skillButton) {
