@@ -1,4 +1,4 @@
-# 构建与维护 / DirectTargetCast 1.3.2
+# 构建与维护 / DirectTargetCast 1.4.0
 
 ## 构建
 
@@ -19,7 +19,7 @@ dotnet build .\DirectTargetCast.csproj -c Release
 - 命中时短暂将手牌面板从 FairyGUI 命中检测中排除，再恢复其输入属性；行动列表使用实际四个玩家组件，世界射线将每个角转换为 Unity 的左下角屏幕坐标，高亮与松手使用相同的鼠标优先、四角后备规则。技能使用原版标记系统的 `GRoot.inst.touchTarget` 和 `Input.mousePosition`，不再将原版标记所属的全屏窗口误当作遮挡；仍排除操作按钮及其他交互窗口。地图优先查找原版 `IMarkTarget`，对嵌套碰撞体尝试查找父级角色组件，再验证目标仍属于原版合法名单。鼠标返回手牌区域仍优先取消。原版 `battlePreMonster` 是只读预览弹窗，若 popup stack 中只有它才关闭/忽略；其他弹窗仍阻止快捷施放。该识别依赖 `_popupStack`，无法读取时保守退回。
 - 仅在真正松开鼠标左键后处理；原版 `DragEnd` 根据卡牌原点及释放区矩形（不是鼠标位置）判断是否使用。合法目标时 retain 原版 onDragEnd 并走原版请求；无目标则将卡牌原点移入原版释放区后交回原版回调，返回手牌栏则移至释放区外取消。原操作失效时不允许拖动触发新操作。临时的透明度、显示和命中状态在结束、取消、故障或离开场景时还原。
 - 技能指向施放直接绑定原版 `UIHandCard_Com_Skill.btn_Skill`。单击按钮进入瞄准，再单击合法目标施放；按住拖向目标则在松开时施放。通过 `Stage.onTouchEnd` 区分按钮初次点击与目标确认点击，拦截原版 `onClick`，避免原版选择窗口抢先打开。未命中合法目标时取消，不回退到原版选择窗口。原版 `KeyboardType.Skill` 和 Mod 自定义快捷键也会进入瞄准。成功施放时由原版 `ForbidOperate` 接管按钮锁，使用 `Skill.RequestReleaseSkillBySelectTarget` 发送原版请求。
-- 对规则表中适配的当前技能，在原版按钮文字左侧添加原版标记菜单的 `image_HP` 或 `image_Attack`，并加宽按钮。玩家目标使用治疗图标，怪物/敌方目标使用攻击图标；PvP 只显示攻击图标，不启用直接施放。图标只在支持的技能 ID 上显示，离开适用场景或关闭功能时恢复原版按钮尺寸和文字位置。
+- 对规则表中适配的当前技能，在原版「发动技能」按钮左侧创建独立圆形图标组件，复用原版标记菜单的 `image_HP` 或 `image_Attack`。玩家目标使用治疗图标，怪物/敌方目标使用攻击图标；PvP 只显示攻击图标，不启用直接施放。图标组件不接收输入，不修改原版按钮尺寸、文字或冷却状态，且不会被原版冷却遮罩覆盖。
 - 卡牌目标类型不再维护 ID 清单。运行时直接读取 `UIHandCard_Button_Card._config`（`CardInfoConfigure`）：`CardType.Effect + CardTargetType.Target` 表示玩家/怪物目标牌，按 `IsContainPlayer` / `IsContainMonster` 组合为 `Player`、`Monster` 或 `Enemy`；候选对象仍由原版 `Card.GetTargetPlayers()` 返回，阵营、存活状态、距离等限制不由 Mod 重算。`CardType.Effect + CardTargetType.Land` 表示普通地块效果牌，当前原版实现均以 `Params[0]` 作为范围，并叠加 `CardAddDistance`；`CardType.Build` 且动作继承 `Card_Building` 表示建筑牌，固定选择一个空建筑位，范围为无限（`-1`），不叠加 `CardAddDistance`。普通地块牌与建筑牌因此不会再混用同一规则类型。按当前热更新源码及已核对的卡牌配置，适配范围内均为单目标；20007 在 PvP 需要选择两名玩家时仍保留原版流程。若未来新增多地块卡牌，应先核对其 `CardAction` 的目标数量，再决定是否允许直接施放。
 - 地块瞄准通过 `MapLand` 射线找到 `UnitLand`，距离由 `LandManager.CheckDistance` 检查，建筑牌由 `LandBuildingManager` 检查可用槽位。高亮直接调用 `PlatformFrame.OnMarkHoverEnter/Exit`，建筑牌复用 `Card_Building.ShowLandBuildingPreview/HideLandBuildingPreview`。命中后仍调用原版 `CardLogic.RequestUseEffectCardC2S`，建筑牌同时提交原版建筑槽 ID 列表，不自行构造协议。
 - 效果牌指向怪物时，`MonsterTargetInfoPreview` 创建独立 `UIButton_MonsterItem`，通过反射调用 `BattleMonsterWindow.RefreshMonsterItem(item, target, true)`，复用原版怪物选择行的生命、攻击、防御、状态和 Buff 显示。信息行现在作为原版 `UIExpression_Com_Preview` 的子组件，提示框背景同步扩大，确保信息和施放文字都位于同一圆角外框内。递归关闭所有子控件的输入，每 6 帧更新一次数据；预览失败只停用信息面板，不影响卡牌施放。
@@ -54,9 +54,34 @@ dotnet build .\DirectTargetCast.csproj -c Release
 | 建筑牌 | 空建筑位高亮并显示建筑预览，松开直接使用；已占用建筑位不作为合法目标 |
 | 怪物信息提示框 | 原版圆角外框自动扩高，完整包围怪物属性/Buff 和提示文字 |
 | 原版技能与快捷技能互斥 | 一次请求、两者遵守可用状态，下一次有效操作后恢复 |
+| 快捷效果牌面板 | 展开/收起、CardType 分类、缩略图、数量、悬停名称、选中框、确认按钮状态 |
+| 面板卡牌目标 | 玩家/怪物/地块/建筑合法目标直接使用；无效对象红色高亮并显示不可用，空白点击取消 |
+| 自身效果牌 | 选择后底部确认按钮变亮，点击只发送一次原版使用请求 |
 | 原版按键设置、SmartScreenshots 同时安装 | 检查原版设置分组不重叠，单键/组合键、冲突提示、即时保存、关闭/重新打开后恢复 |
 | 彩色目标提示 | 普通目标名红色，卡牌/技能名绿色，昵称 UBB 格式正确且字号有界，中文空格、怪物编号正确，边缘不越界，取消/无目标/松手立即隐藏，不发送快捷短语 |
 | 标记、移动、点击玩家、其他窗口 | 不发标记请求，不影响正常操作 |
 | 分辨率、UI 缩放、左栏折叠 | 检查鼠标优先、四角后备、多个角命中时的优先级、实际手牌边界、左栏命中、原版技能按钮锚点、连线与高亮 |
 | 断线重连、场景切换、禁用/卸载 | 清理捕获监听、原版按钮临时锁、瞄准线及高亮；无自动补发请求 |
 | HybridCLR 缺失成员、服务器拒绝 | 记录警告，停止对应快捷功能，不自动重试；如已进入请求阶段原版状态需等待游戏恢复 |
+
+
+## v1.4.0 快捷效果牌面板
+
+- `Features/CardSelectionPanel.cs` 创建独立 FairyGUI 面板，采用 BattleCamera 的深色半透明背景、金色边框与左对齐标题；按 `CardType` 分组展示手牌缩略图、数量、悬停名称及选中框。
+- `Features/AimService.Cards.cs` 负责面板卡牌可用性、单目标瞄准、地块/建筑瞄准、自身卡牌确认，以及原版 `RequestUseEffectCardC2S` 提交。
+- `Features/Targeting.cs` 为面板瞄准提供候选目标检测；合法目标沿用原版高亮，不合法目标改为红色，并保留射线。地块红色状态通过 `PlatformFrame.Stamp` 的材质属性块显示，退出时恢复原状态。
+- `Features/TargetPreview.cs` 增加地块目标提示和「不可用」状态行；面板瞄准不显示怪物信息组件。
+- `Features/AimService.Skills.cs` 将技能目标图标从原版按钮内部移出，放在按钮左侧的独立圆形组件中，组件不接收输入，不受冷却遮罩影响。
+- 快捷面板仅将单目标玩家/怪物、单地块、建筑和自身卡牌设为可用；不支持的卡牌仍显示为禁用。需要多地块选择的卡牌保留原版流程。
+
+
+## Mod 启动入口与生命周期（已核对）
+
+当前项目已经具备完整的 Mod 启动与逐帧更新链路，无需额外猜测或补写启动 API：
+
+- `ModEntry.Main()` 调用 `SdkManifest.ExportSidecar()`，随后通过 `ModBase.Run(new DirectTargetCastMod(), tag: "DirectTargetCast")` 启动 Mod。
+- `DirectTargetCastMod.OnInitialize()` 创建 `AimService` 并初始化配置。
+- `DirectTargetCastMod.OnUpdate()` 每帧调用 `AimService.Tick()`，驱动技能、手牌和快捷效果牌面板。
+- `DirectTargetCastMod.OnUnload()` 清理按键监听并释放 `AimService`。
+
+以上链路已通过项目源码核对。当前仍未完成 .NET 编译和游戏实机验证，不能据此宣称 DLL 已经能够在游戏中正常运行。
