@@ -23,14 +23,14 @@ namespace DirectTargetCast.Features {
         internal void Configure(bool cards, bool skills, string shortcut) {
             if (!cards) ClearCards();
             if (!skills || shortcut != _shortcutText) ClearSkillAim();
-            if (!skills) RemoveSkillButton();
+            if (!skills) RemoveSkillHooks();
             _cardsEnabled = cards; _skillsEnabled = skills; _shortcutText = shortcut; _shortcut = HotkeyChord.Parse(shortcut);
         }
         internal void Tick() {
             if (_disposed) return;
             ReleaseCardDragLock();
             if (_cardFault && _boundCards.Count > 0) ClearCards();
-            if (_skillFault && _skillButton != null) RemoveSkillButton();
+            if (_skillFault && _skillButton != null) RemoveSkillHooks();
             if (!_native.Refresh()) { Detach(); return; }
             if (_roomId != _native.Room!.Id || _roomTime != _native.Room.CreateTime) {
                 Detach(); _roomId = _native.Room.Id; _roomTime = _native.Room.CreateTime; _attempted = 0;
@@ -52,10 +52,9 @@ namespace DirectTargetCast.Features {
         private void FailSkill(Exception ex) {
             _skillFault = true;
             SdkLog.Warn("DirectTargetCast", "技能快捷施放已暂停，请手动操作：" + ex.Message);
-            ClearSkillAim();
-            if (_skillButton != null && !_skillButton.isDisposed) _skillButton.visible = false;
+            RemoveSkillHooks();
         }
-        private void Detach() { ClearCards(); _cardVisual.Dispose(); RemoveSkillButton(); ClearSkillAim(); _preview.Dispose(); _attachedView = null; }
+        private void Detach() { ClearCards(); _cardVisual.Dispose(); RemoveSkillHooks(); ClearSkillAim(); _preview.Dispose(); _attachedView = null; }
         public void Dispose() { if (_disposed) return; _disposed = true; Detach(); }
     }
 }
