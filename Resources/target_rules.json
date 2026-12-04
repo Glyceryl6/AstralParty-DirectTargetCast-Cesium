@@ -243,5 +243,73 @@
       "target": "player",
       "countParam": -1
     }
+  },
+  "landCards": {
+    "20004": {
+      "countParam": 1,
+      "rangeParam": 0,
+      "addCardDistance": true,
+      "building": false
+    },
+    "20010": {
+      "countParam": -1,
+      "rangeParam": 0,
+      "addCardDistance": true,
+      "building": false
+    },
+    "20018": {
+      "countParam": 1,
+      "rangeParam": 0,
+      "addCardDistance": true,
+      "building": false
+    },
+    "20033": {
+      "countParam": -1,
+      "rangeParam": 0,
+      "addCardDistance": true,
+      "building": false
+    },
+    "21020": {
+      "countParam": -1,
+      "rangeParam": 0,
+      "addCardDistance": true,
+      "building": false
+    },
+    "21026": {
+      "countParam": -1,
+      "rangeParam": -1,
+      "addCardDistance": false,
+      "building": true
+    },
+    "21027": {
+      "countParam": -1,
+      "rangeParam": -1,
+      "addCardDistance": false,
+      "building": true
+    },
+    "21028": {
+      "countParam": -1,
+      "rangeParam": -1,
+      "addCardDistance": false,
+      "building": true
+    },
+    "21029": {
+      "countParam": -1,
+      "rangeParam": -1,
+      "addCardDistance": false,
+      "building": true
+    },
+    "21030": {
+      "countParam": -1,
+      "rangeParam": -1,
+      "addCardDistance": false,
+      "building": true
+    },
+    "21031": {
+      "countParam": -1,
+      "rangeParam": -1,
+      "addCardDistance": false,
+      "building": true
+    }
   }
 }

@@ -1,10 +1,12 @@
 using System;
+using Core;
 using Core.Mark;
 using Core.Scene;
 using Core.Unit;
 using FairyGUI;
 using GameLogic;
 using Google.Protobuf.Collections;
+using Tools;
 using UI;
 using UnityEngine;
 
@@ -13,7 +15,10 @@ namespace DirectTargetCast.Features {
         private UIBattleInfo_Button_PlayerInfo? _row;
         private CharacterAnimator? _actor;
         private bool _oldRow, _oldActor;
+        private UnitLand? _land;
+        private PlatformFrame? _landFrame;
         private readonly int _mask = LayerMask.GetMask("Character", "MapLand");
+        private readonly int _landMask = LayerMask.GetMask("MapLand");
         private readonly Vector2[] _corners = new Vector2[4];
 
         internal static bool Contains(GObject? obj, Vector2 screen) {
@@ -113,6 +118,80 @@ namespace DirectTargetCast.Features {
             return bestId;
         }
 
+        internal UnitLand? DetectLand(NativeContext native, int range, bool building, bool show) {
+            Vector3 mouse = UnityEngine.Input.mousePosition;
+            Vector2 screen = Stage.inst.touchPosition;
+            if (!OnScreen(new Vector2(mouse.x, Screen.height - mouse.y)) || !OnScreen(screen) ||
+                BattleSceneController.inst?.mainCamera == null) {
+                if (show) SetLandHover(null);
+                return null;
+            }
+
+            // The dragged card is temporarily removed from FairyGUI hit testing. Other
+            // interactive windows still block the map, just as they do for stock marking.
+            GObject? hit = HitWithoutHand(native, screen);
+            bool blocked = Contains(native.View?.btn_Move, screen) ||
+                Contains(native.View?.com_Skill?.btn_Skill, screen);
+            if (!blocked) {
+                for (GObject? node = hit; node != null; node = node.parent) {
+                    if (node is GButton || node is GTextInput || node is UIHandCard_Button_Card ||
+                        (node is Window && !ReferenceEquals(node, UIManager.inst.expression))) {
+                        blocked = true;
+                        break;
+                    }
+                }
+            }
+
+            UnitLand? land = null;
+            if (!blocked) {
+                var ray = BattleSceneController.inst.mainCamera.ScreenPointToRay(mouse);
+                if (Physics.Raycast(ray, out RaycastHit info, 999f, _landMask)) {
+                    land = info.collider.GetComponentInParent(typeof(UnitLand)) as UnitLand;
+                    if (land == null) {
+                        var frame = info.collider.GetComponentInParent(typeof(PlatformFrame)) as PlatformFrame;
+                        if (frame != null) land = frame.GetComponentInParent<UnitLand>();
+                    }
+                }
+            }
+
+            if (land != null) {
+                if (!SimpleSingletonProvider<LandManager>.hasInstance) land = null;
+                else if (range >= 0) {
+                    var origin = native.Self?.CharacterInst?.standLand;
+                    if (origin == null || !SimpleSingletonProvider<LandManager>.inst.CheckDistance(origin.Id, land.Id, range, 0)) land = null;
+                }
+                if (land != null && building) {
+                    if (!SimpleSingletonProvider<LandBuildingManager>.hasInstance) land = null;
+                    else {
+                        var manager = SimpleSingletonProvider<LandBuildingManager>.inst;
+                        var slot = manager.GetLandBuildingByLandId(land.Id);
+                        if (!manager.CheckLandBuilding(land.Id) || slot == null || slot.HasBuilding()) land = null;
+                    }
+                }
+            }
+
+            if (show) SetLandHover(land);
+            return land;
+        }
+
+        private void SetLandHover(UnitLand? land) {
+            if (ReferenceEquals(land, _land)) return;
+            ClearLandHover();
+            if (land == null) return;
+            var frame = land.transform.GetComponentInChildren<PlatformFrame>();
+            if (frame == null) return;
+            _land = land;
+            _landFrame = frame;
+            frame.OnMarkHoverEnter();
+        }
+
+        private void ClearLandHover() {
+            var frame = _landFrame;
+            _land = null;
+            _landFrame = null;
+            try { if (frame != null) frame.OnMarkHoverExit(); } catch (Exception) { }
+        }
+
         private static GObject? HitWithoutHand(NativeContext native, Vector2 screen) {
             // Exclude only this panel from a synchronous hit test; restore before actual event dispatch.
             var display = native.View?.displayObject;
@@ -204,6 +283,7 @@ namespace DirectTargetCast.Features {
         internal void Clear() {
             var row = _row; var actor = _actor;
             _row = null; _actor = null;
+            ClearLandHover();
             try { if (row != null && !row.isDisposed && row.image_Hover != null) { if (_oldRow) row.image_Hover.visible = true; else row.OnMarkHoverExit(); } } catch (Exception) { }
             try { if (actor != null) { if (_oldActor) actor.Marked = true; else actor.OnMarkHoverExit(); } } catch (Exception) { }
         }

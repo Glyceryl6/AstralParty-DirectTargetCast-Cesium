@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Generic;
+using Core;
 using Core.Mark;
+using Core.Unit;
 using FairyGUI;
 using GameLogic;
+using Tools;
 using UI;
 using UnityEngine;
 
@@ -16,20 +19,47 @@ namespace DirectTargetCast.Features {
         private Vector2 _dragOrigin;
         private Rect _handBounds;
         private bool _dragHasHandBounds, _dragVisualStarted;
+        private Card_Building? _buildingPreviewCard;
+        private LandBuilding? _buildingPreviewLand;
 
-        private bool GetCard(UIHandCard_Button_Card item, out Card? action, out TargetRule? rule) {
-            action = null; rule = null;
+        private bool TryGetCardAction(UIHandCard_Button_Card item, out Card? action) {
+            action = null;
             if (item.isDisposed || item.CardData == null || item.IsRelease || _native.Cards == null || !_native.Cards.Contains(item) ||
                 !_native.CanAct(_attempted, allowCardPreview: true) || _native.Logic!.action.UsableCards == null ||
                 !_native.Logic.action.UsableCards.Contains(item._config.Id) ||
-                !_rules.Cards.TryGetValue(item._config.Id, out rule) || !rule.IsSingle(item._config.Params) ||
                 !_native.Logic.card.cardActions.TryGetValue(item._config.Id, out action)) return false;
+            return action != null && action.GetType().Name == "Card_" + item._config.Id;
+        }
+
+        private bool GetCard(UIHandCard_Button_Card item, out Card? action, out TargetRule? rule) {
+            action = null; rule = null;
+            if (!TryGetCardAction(item, out action) ||
+                !_rules.Cards.TryGetValue(item._config.Id, out rule) || !rule.IsSingle(item._config.Params)) {
+                action = null; rule = null; return false;
+            }
             // 20007 may require two players in PvP; never reduce it to one target.
             if (item._config.Id == 20007 && _native.Room!.IsPVP() && !_native.Room.IsCampaign()) return false;
             // 21018/21019 have normal single-target CardAction when present as actual hand cards.
             // Never intercept an outer choice card or any other choice-effect implementation.
             if (action is IChoiceEffectCard && item._config.Id != 21018 && item._config.Id != 21019) return false;
-            return action.GetType().Name == "Card_" + item._config.Id;
+            return true;
+        }
+
+        private bool GetLandCard(UIHandCard_Button_Card item, out Card? action, out LandTargetRule? rule, out int range) {
+            action = null; rule = null; range = -1;
+            if (!TryGetCardAction(item, out action) ||
+                !_rules.LandCards.TryGetValue(item._config.Id, out rule) || !rule.IsSingle(item._config.Params) ||
+                rule.Building != (action is Card_Building) ||
+                (!rule.Building && item._config.CardTargetType != CardTargetType.Land)) {
+                action = null; rule = null; return false;
+            }
+            try {
+                int distanceBonus = rule.AddCardDistance ? _native.Self!.Property.CardAddDistance.Value : 0;
+                range = rule.GetRange(item._config.Params, distanceBonus);
+                return true;
+            } catch (Exception) {
+                action = null; rule = null; range = -1; return false;
+            }
         }
 
         private void TickCards() {
@@ -57,7 +87,8 @@ namespace DirectTargetCast.Features {
             if (!_cardsEnabled || _cardFault || _disposed || !(e.sender is UIHandCard_Button_Card item)) return;
             try {
                 CancelCardAim(); ClearSkillAim();
-                if (!_native.Refresh() || !GetCard(item, out _, out _)) return;
+                if (!_native.Refresh()) return;
+                if (!GetCard(item, out _, out _) && !GetLandCard(item, out _, out _, out _)) return;
                 _dragCard = item; _dragView = _native.View; _dragSn = _native.Sn;
                 _dragGuid = item.CardData.Guid; _dragOrigin = item.xy;
                 CaptureHandBounds();
@@ -84,15 +115,61 @@ namespace DirectTargetCast.Features {
         private void UpdateCardAim(UIHandCard_Button_Card item) {
             if (!_dragVisualStarted) return;
             _cardVisual.KeepHidden();
-            if (!IsSameCardAction(item) || !GetCard(item, out var action, out var rule)) { HideCardTarget(); return; }
+            if (!IsSameCardAction(item)) { HideCardTarget(); return; }
             // The preview may have finished loading asynchronously after native CardScope(true).
             _native.CloseCardPreview();
+            if (GetLandCard(item, out var landAction, out var landRule, out int range)) {
+                _preview.Hide();
+                var land = InHand(Stage.inst.touchPosition) ? null : _targeting.DetectLand(_native, range, landRule!.Building, true);
+                UpdateBuildingPreview(landAction as Card_Building, land);
+                return;
+            }
+            ClearBuildingPreview();
+            if (!GetCard(item, out var action, out var rule)) { HideCardTarget(); return; }
             var targets = _native.CardTargets(action!);
             if (targets == null || InHand(Stage.inst.touchPosition)) { HideCardTarget(); return; }
             long target = _targeting.DetectCard(_native, rule!.Kind, targets, item, true, out var point);
             _preview.Update(_native, target, item._config.NameID, UIStringType.Card, item._config.Id, point, showMonsterInfo: true);
         }
-        private void HideCardTarget() { _targeting.Clear(); _preview.Hide(); }
+        private void HideCardTarget() { _targeting.Clear(); _preview.Hide(); ClearBuildingPreview(); }
+
+        private void UpdateBuildingPreview(Card_Building? action, UnitLand? land) {
+            LandBuilding? slot = null;
+            if (action != null && land != null && SimpleSingletonProvider<LandBuildingManager>.hasInstance) {
+                var manager = SimpleSingletonProvider<LandBuildingManager>.inst;
+                if (manager.CheckLandBuilding(land.Id)) {
+                    var candidate = manager.GetLandBuildingByLandId(land.Id);
+                    if (candidate != null && !candidate.HasBuilding()) slot = candidate;
+                }
+            }
+            if (ReferenceEquals(action, _buildingPreviewCard) && ReferenceEquals(slot, _buildingPreviewLand)) return;
+            ClearBuildingPreview();
+            if (action == null || slot == null) return;
+            _buildingPreviewCard = action;
+            _buildingPreviewLand = slot;
+            action.ShowLandBuildingPreview(slot);
+        }
+
+        private void ClearBuildingPreview() {
+            var action = _buildingPreviewCard;
+            var land = _buildingPreviewLand;
+            _buildingPreviewCard = null;
+            _buildingPreviewLand = null;
+            try { if (action != null && land != null) action.HideLandBuildingPreview(land); } catch (Exception) { }
+        }
+
+        private bool TryGetBuildingIds(UnitLand land, out List<int>? buildingIds) {
+            buildingIds = null;
+            if (!SimpleSingletonProvider<LandBuildingManager>.hasInstance) return false;
+            var manager = SimpleSingletonProvider<LandBuildingManager>.inst;
+            if (!manager.CheckLandBuilding(land.Id)) return false;
+            var slot = manager.GetLandBuildingByLandId(land.Id);
+            if (slot == null || slot.HasBuilding()) return false;
+            var ids = manager.GetLandBuildingIds(land.Id);
+            if (ids == null || ids.Count == 0) return false;
+            buildingIds = new List<int>(ids);
+            return true;
+        }
         private bool IsSameCardAction(UIHandCard_Button_Card item) => !item.isDisposed && !item.IsRelease &&
             item.CardData != null && ReferenceEquals(_native.View, _dragView) && _native.Sn == _dragSn &&
             item.CardData.Guid == _dragGuid && _native.Cards != null && _native.Cards.Contains(item) &&
@@ -134,7 +211,7 @@ namespace DirectTargetCast.Features {
             bool retained = false, sendStarted = false;
             long sn = _dragSn;
             try {
-                // Recompute the cursor and four corners using the same priority as the hover path.
+                // Recompute the cursor and target using the same rules as the hover path.
                 _cardVisual.Restore();
                 if (!_native.Refresh() || !IsSameCardAction(item)) {
                     // The original callback reads the CURRENT CardSN after an await. Do not
@@ -142,15 +219,51 @@ namespace DirectTargetCast.Features {
                     item.onDragEnd.Retain(); _lockedCard = item; retained = true;
                     return;
                 }
-                if (!_cardsEnabled || _cardFault || !GetCard(item, out var action, out var rule) ||
+
+                Card? action = null;
+                TargetRule? playerRule = null;
+                LandTargetRule? landRule = null;
+                int landRange = -1;
+                bool playerTarget = GetCard(item, out action, out playerRule);
+                bool landTarget = !playerTarget && GetLandCard(item, out action, out landRule, out landRange);
+                if (!_cardsEnabled || _cardFault || (!playerTarget && !landTarget) ||
                     !UnityEngine.Input.GetMouseButtonUp(0) || InHand(Stage.inst.touchPosition)) {
                     MoveOutsideHotZone(item);
                     return;
                 }
+
                 _native.CloseCardPreview();
+                if (landTarget) {
+                    var land = _targeting.DetectLand(_native, landRange, landRule!.Building, false);
+                    if (land == null) {
+                        if (!MoveIntoHotZone(item)) MoveOutsideHotZone(item);
+                        return;
+                    }
+                    List<int>? buildingIds = null;
+                    if (landRule.Building && !TryGetBuildingIds(land, out buildingIds)) {
+                        if (!MoveIntoHotZone(item)) MoveOutsideHotZone(item);
+                        return;
+                    }
+
+                    _attempted = sn;
+                    item.onDragEnd.Retain(); _lockedCard = item; retained = true;
+                    MarkInputConsume.Consume();
+                    _native.View!.launchHotZone.selectedIndex = 0;
+                    item.CardScope(false);
+                    ClearBuildingPreview();
+                    _native.Forbid();
+                    _native.Self!.cardContainer.PreUseCardGuid = _dragGuid;
+                    item.com_Card.visible = false;
+                    _native.MoveUsedCard(item);
+                    sendStarted = true;
+                    _native.Logic!.card.RequestUseEffectCardC2S(sn, item._config.Id, null,
+                        new List<int> { land.Id }, 0, buildingIds);
+                    return;
+                }
+
                 var allowed = _native.CardTargets(action!);
                 if (allowed == null) { MoveOutsideHotZone(item); return; }
-                long target = _targeting.DetectCard(_native, rule!.Kind, allowed, item, false, out _);
+                long target = _targeting.DetectCard(_native, playerRule!.Kind, allowed, item, false, out _);
                 if (target == 0) {
                     // Only on release without a legal target, let the normal drag-end open its
                     // selection/confirmation window. The invisible native rectangle is unchanged.
@@ -168,7 +281,7 @@ namespace DirectTargetCast.Features {
                 _native.MoveUsedCard(item);
                 sendStarted = true;
                 _native.Logic!.card.RequestUseEffectCardC2S(sn, item._config.Id, new List<long> { target });
-                if (rule.Kind == TargetKind.Player) _native.Logic.action.playerAction = PlayerActionEnum.NONE;
+                if (playerRule.Kind == TargetKind.Player) _native.Logic.action.playerAction = PlayerActionEnum.NONE;
             } catch (Exception ex) {
                 if (!retained && !item.isDisposed) {
                     try { MoveOutsideHotZone(item); } catch (Exception) { item.onDragEnd.Retain(); _lockedCard = item; retained = true; }
