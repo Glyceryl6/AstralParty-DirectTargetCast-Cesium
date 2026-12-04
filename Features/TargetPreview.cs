@@ -13,6 +13,7 @@ namespace DirectTargetCast.Features {
     internal sealed class TargetPreview : IDisposable {
         private UIExpression_Com_Preview? _hud;
         private GTextField? _label;
+        private GTextField? _statusLabel;
         private GObject? _background;
         private string? _lastText;
         private float _baseHudWidth, _baseHudHeight;
@@ -23,7 +24,7 @@ namespace DirectTargetCast.Features {
         private bool _fault;
 
         internal void Update(NativeContext native, long targetId, int nameId, UIStringType nameType, int actionId,
-            Vector2? aimPoint = null, bool showMonsterInfo = false) {
+            Vector2? aimPoint = null, bool showMonsterInfo = false, bool unavailable = false) {
             if (targetId == 0 || _fault) { Hide(); return; }
             try {
                 var target = native.Logic?.battle.GetPlayerDataById(targetId);
@@ -51,11 +52,34 @@ namespace DirectTargetCast.Features {
                 if (string.IsNullOrEmpty(text)) text = $"给 {red} 使用 {green}";
                 bool hasMonsterInfo = showMonsterInfo && target.characterType == CharacterType.Monster && _monsterInfo.Update(target, _hud!);
                 if (!hasMonsterInfo) _monsterInfo.Hide();
-                Show(text, aimPoint, hasMonsterInfo);
+                Show(text, aimPoint, hasMonsterInfo, unavailable);
             } catch (Exception ex) {
                 _fault = true;
                 try { Dispose(); } catch (Exception) { }
                 SdkLog.Warn("DirectTargetCast", "原版目标提示暂不可用，不影响快捷施放：" + ex.Message);
+            }
+        }
+        internal void UpdateLand(int landId, int nameId, int actionId, Vector2? aimPoint = null, bool unavailable = false) {
+            if (_fault) { Hide(); return; }
+            try {
+                if (!EnsurePreview()) return;
+                string targetName = GameSettings.GetDataForLanguage(
+                    $"Tile ({landId})", $"タイル ({landId})", $"地块 ({landId})", $"地塊 ({landId})", $"타일 ({landId})");
+                if (string.IsNullOrWhiteSpace(targetName)) targetName = "地块 (" + landId + ")";
+                string actionName = nameId.GetLocal(UIStringType.Card);
+                if (string.IsNullOrWhiteSpace(actionName)) actionName = actionId.ToString();
+                string red = "[color=#FF6060]" + PlainName(targetName) + "[/color]";
+                string green = "[color=#72EB86]" + PlainName(actionName) + "[/color]";
+                string text = GameSettings.GetDataForLanguage(
+                    $"Use {green} on {red}", $"{red} に {green} を使用", $"给 {red} 使用 {green}",
+                    $"對 {red} 使用 {green}", $"{red}에게 {green} 사용");
+                if (string.IsNullOrEmpty(text)) text = $"给 {red} 使用 {green}";
+                _monsterInfo.Hide();
+                Show(text, aimPoint, false, unavailable);
+            } catch (Exception ex) {
+                _fault = true;
+                try { Dispose(); } catch (Exception) { }
+                SdkLog.Warn("DirectTargetCast", "地块目标提示暂不可用，不影响快捷施放：" + ex.Message);
             }
         }
         private string PlainName(string name) {
@@ -154,7 +178,7 @@ namespace DirectTargetCast.Features {
         private bool EnsurePreview() {
             var root = GRoot.inst;
             if (root == null || root.width < 48f || root.height < 48f) { Hide(); return false; }
-            if (_hud != null && !_hud.isDisposed && _hud.parent == root && _label != null && !_label.isDisposed) return true;
+            if (_hud != null && !_hud.isDisposed && _hud.parent == root && _label != null && !_label.isDisposed && _statusLabel != null && !_statusLabel.isDisposed) return true;
             Dispose();
             var stock = (UIManager.inst.expression?.contentPane as UIExpressionWindow)?.com_ChatMenu?.com_Preview;
             if (stock == null || stock.isDisposed) return false; // Expression package not loaded yet.
@@ -177,11 +201,28 @@ namespace DirectTargetCast.Features {
             // Exactly the same package text object, background, layout, font and relations as stock.
             // Explicitly enable UBB, which BattlePlayerMarkMessage also uses in the game.
             _label.UBBEnabled = true;
+            _statusLabel = new GTextField {
+                name = "DirectTargetCastUnavailable",
+                touchable = false,
+                autoSize = AutoSizeType.None,
+                singleLine = true,
+                align = AlignType.Center,
+                verticalAlign = VertAlignType.Middle,
+                color = new Color(1f, .30f, .32f, 1f)
+            };
+            var statusFormat = _label.textFormat;
+            statusFormat.bold = true;
+            statusFormat.color = new Color(1f, .30f, .32f, 1f);
+            _statusLabel.textFormat = statusFormat;
+            _statusLabel.UBBEnabled = true;
+            _statusLabel.SetSize(_baseLabelWidth, Mathf.Max(18f, _baseLabelHeight * .72f));
+            _statusLabel.visible = false;
+            _hud.AddChild(_statusLabel);
             _hud.visible = false;
             root.AddChild(_hud);
             return true;
         }
-        private void Show(string text, Vector2? aimPoint, bool showMonsterInfo) {
+        private void Show(string text, Vector2? aimPoint, bool showMonsterInfo, bool unavailable) {
             var root = GRoot.inst;
             if (_lastText != text) {
                 _label!.text = text;
@@ -202,8 +243,11 @@ namespace DirectTargetCast.Features {
             desiredWidth = Mathf.Min(desiredWidth, Mathf.Max(48f, root.width - 8f));
             float labelWidth = Mathf.Max(1f, desiredWidth - _baseLabelX - _baseLabelRightPadding);
             float labelY = hasInfo ? topPadding + infoSize.y + infoGap : _baseLabelY;
-            float desiredHeight = hasInfo
-                ? labelY + _baseLabelHeight + _baseLabelBottomPadding
+            float statusHeight = unavailable ? Mathf.Max(18f, _baseLabelHeight * .72f) : 0f;
+            float statusGap = unavailable ? 2f : 0f;
+            float statusY = labelY + _baseLabelHeight + statusGap;
+            float desiredHeight = hasInfo || unavailable
+                ? statusY + statusHeight + _baseLabelBottomPadding
                 : _baseHudHeight;
 
             _hud.SetSize(desiredWidth, desiredHeight);
@@ -213,6 +257,12 @@ namespace DirectTargetCast.Features {
             }
             _label!.SetXY(_baseLabelX, labelY);
             _label.SetSize(labelWidth, _baseLabelHeight);
+            if (_statusLabel != null && !_statusLabel.isDisposed) {
+                _statusLabel.SetXY(_baseLabelX, statusY);
+                _statusLabel.SetSize(labelWidth, statusHeight);
+                _statusLabel.text = unavailable ? GameSettings.GetDataForLanguage("Unavailable", "使用できません", "不可用", "不可用", "사용할 수 없음") : string.Empty;
+                _statusLabel.visible = unavailable;
+            }
             if (hasInfo) _monsterInfo.Place(new Vector2((desiredWidth - infoSize.x) * .5f, topPadding));
             else _monsterInfo.Hide();
 
@@ -240,6 +290,12 @@ namespace DirectTargetCast.Features {
             }
             _label.SetXY(_baseLabelX, _baseLabelY);
             _label.SetSize(_baseLabelWidth, _baseLabelHeight);
+            if (_statusLabel != null && !_statusLabel.isDisposed) {
+                _statusLabel.SetXY(_baseLabelX, _baseLabelY + _baseLabelHeight);
+                _statusLabel.SetSize(_baseLabelWidth, Mathf.Max(18f, _baseLabelHeight * .72f));
+                _statusLabel.visible = false;
+                _statusLabel.text = string.Empty;
+            }
         }
         internal void Hide() {
             if (_hud != null && !_hud.isDisposed) _hud.visible = false;
@@ -248,7 +304,7 @@ namespace DirectTargetCast.Features {
         }
         public void Dispose() {
             var hud = _hud;
-            _hud = null; _label = null; _background = null; _lastText = null;
+            _hud = null; _label = null; _statusLabel = null; _background = null; _lastText = null;
             _monsterInfo.Dispose();
             if (hud != null && !hud.isDisposed) { hud.RemoveFromParent(); hud.Dispose(); }
         }

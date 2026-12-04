@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Core;
 using Core.Mark;
 using Core.Unit;
+using CesiumLoader.SDK.Logging;
 using FairyGUI;
 using GameLogic;
 using Tools;
@@ -12,6 +13,7 @@ using UnityEngine;
 namespace DirectTargetCast.Features {
     internal sealed partial class AimService {
         private readonly List<UIHandCard_Button_Card> _boundCards = new List<UIHandCard_Button_Card>();
+        private readonly SkillAimLine _cardLine = new SkillAimLine();
         private UIHandCard_Button_Card? _dragCard, _lockedCard;
         private UIHandCardPanel? _dragView;
         private long _dragSn;
@@ -21,19 +23,28 @@ namespace DirectTargetCast.Features {
         private bool _dragHasHandBounds, _dragVisualStarted;
         private Card_Building? _buildingPreviewCard;
         private LandBuilding? _buildingPreviewLand;
+        private UIHandCard_Button_Card? _panelCard;
+        private Card? _panelAction;
+        private long _panelSn;
+        private int _panelGuid;
+        private TargetKind _panelTargetKind;
+        private bool _panelAim, _panelSelfConfirm, _panelBuilding, _panelFault;
+        private int _panelLandRange = -1;
+        private enum QuickCardKind { Unsupported, Target, Land, Self }
+        private QuickCardKind _panelKind;
 
-        private bool TryGetCardAction(UIHandCard_Button_Card item, out Card? action) {
+        private bool TryGetCardAction(UIHandCard_Button_Card item, out Card? action, bool requireUsable = true) {
             action = null;
-            if (item.isDisposed || item.CardData == null || item.IsRelease || _native.Cards == null || !_native.Cards.Contains(item) ||
-                !_native.CanAct(_attempted, allowCardPreview: true) || _native.Logic!.action.UsableCards == null ||
-                !_native.Logic.action.UsableCards.Contains(item._config.Id) ||
-                !_native.Logic.card.cardActions.TryGetValue(item._config.Id, out action)) return false;
+            if (item == null || item.isDisposed || item.CardData == null || item.IsRelease || _native.Cards == null || !_native.Cards.Contains(item) ||
+                !_native.CanAct(_attempted, allowCardPreview: true) ||
+                (requireUsable && (_native.Logic!.action.UsableCards == null || !_native.Logic.action.UsableCards.Contains(item._config.Id))) ||
+                !_native.Logic!.card.cardActions.TryGetValue(item._config.Id, out action)) return false;
             return action != null && action.GetType().Name == "Card_" + item._config.Id;
         }
 
-        private bool GetCard(UIHandCard_Button_Card item, out Card? action, out TargetKind kind) {
+        private bool GetCard(UIHandCard_Button_Card item, out Card? action, out TargetKind kind, bool requireUsable = true) {
             action = null; kind = TargetKind.Player;
-            if (!TryGetCardAction(item, out action)) return false;
+            if (!TryGetCardAction(item, out action, requireUsable)) return false;
 
             var config = item._config;
             if (config.CardType != CardType.Effect || config.CardTargetType != CardTargetType.Target) {
@@ -59,9 +70,9 @@ namespace DirectTargetCast.Features {
             return true;
         }
 
-        private bool GetLandCard(UIHandCard_Button_Card item, out Card? action, out bool building, out int range) {
+        private bool GetLandCard(UIHandCard_Button_Card item, out Card? action, out bool building, out int range, bool requireUsable = true) {
             action = null; building = false; range = -1;
-            if (!TryGetCardAction(item, out action)) return false;
+            if (!TryGetCardAction(item, out action, requireUsable)) return false;
 
             var config = item._config;
             building = config.CardType == CardType.Build && action is Card_Building;
@@ -70,6 +81,8 @@ namespace DirectTargetCast.Features {
             if (!building && !effectLand) { action = null; return false; }
             if (action is IChoiceEffectCard) { action = null; building = false; return false; }
 
+            // Two current land effects ask for more than one tile; keep their native multi-select flow.
+            if (!building && !IsSingleLandTarget(item)) { action = null; return false; }
             // Card_Building always selects one empty building slot and has no distance limit.
             if (building) return true;
 
@@ -81,6 +94,254 @@ namespace DirectTargetCast.Features {
             }
             range = config.Params[0] + selfProperty.CardAddDistance.Value;
             return true;
+        }
+
+        private static bool IsSingleLandTarget(UIHandCard_Button_Card item) {
+            var config = item._config;
+            if ((config.Id == 20004 || config.Id == 20018) && config.Params.Count > 1)
+                return config.Params[1] == 1;
+            return true;
+        }
+
+        private bool TryGetQuickCardKind(UIHandCard_Button_Card item, out QuickCardKind kind,
+            out Card? action, out TargetKind targetKind, out bool building, out int range) {
+            kind = QuickCardKind.Unsupported; action = null; targetKind = TargetKind.Player;
+            building = false; range = -1;
+            if (!TryGetCardAction(item, out action, requireUsable: false)) return false;
+            if (action is IChoiceEffectCard && item._config.Id != 21018 && item._config.Id != 21019) {
+                action = null; return false;
+            }
+            if (item._config.CardTargetType == CardTargetType.Self) {
+                kind = QuickCardKind.Self;
+                return true;
+            }
+            if (GetCard(item, out action, out targetKind, requireUsable: false)) {
+                kind = QuickCardKind.Target;
+                return true;
+            }
+            if (GetLandCard(item, out action, out building, out range, requireUsable: false)) {
+                kind = QuickCardKind.Land;
+                return true;
+            }
+            action = null;
+            return false;
+        }
+
+        private bool IsQuickCardUsable(UIHandCard_Button_Card item) {
+            if (!TryGetQuickCardKind(item, out var kind, out var action, out _, out bool building, out int range) || action == null)
+                return false;
+            var usable = _native.Logic?.action.UsableCards;
+            if (usable == null || !usable.Contains(item._config.Id) || !action.VailStatus()) return false;
+            if (kind == QuickCardKind.Self) return true;
+            if (kind == QuickCardKind.Target) {
+                var targets = _native.CardTargets(action);
+                return targets != null && targets.Count > 0;
+            }
+            if (kind == QuickCardKind.Land) return HasQuickLand(range, building);
+            return false;
+        }
+
+        private bool HasQuickLand(int range, bool building) {
+            if (!SimpleSingletonProvider<LandManager>.hasInstance) return false;
+            var origin = _native.Self?.CharacterInst?.standLand;
+            if (origin == null) return false;
+            var manager = SimpleSingletonProvider<LandManager>.inst;
+            foreach (var land in manager.NodeDict.Values) {
+                if (land == null || (range >= 0 && !manager.CheckDistance(origin.Id, land.Id, range, 0))) continue;
+                if (!building) return true;
+                if (!SimpleSingletonProvider<LandBuildingManager>.hasInstance) continue;
+                var buildings = SimpleSingletonProvider<LandBuildingManager>.inst;
+                var slot = buildings.GetLandBuildingByLandId(land.Id);
+                if (buildings.CheckLandBuilding(land.Id) && slot != null && !slot.HasBuilding()) return true;
+            }
+            return false;
+        }
+
+        private void TickQuickCardPanel() {
+            bool visible = _cardsEnabled && !_cardFault && !_panelFault && _dragCard == null && GObject.draggingObject == null &&
+                _native.Cards != null && _native.Cards.Count > 0 && _native.CanAct(_attempted, allowCardPreview: true);
+            if (!visible) { ClearQuickCardPanel(); return; }
+            try {
+                _cardPanel.OnSelect = OnQuickCardSelected;
+                _cardPanel.OnConfirm = ConfirmQuickSelfCard;
+                bool confirmEnabled = _panelSelfConfirm && _panelCard != null && IsQuickCardUsable(_panelCard);
+                _cardPanel.Tick(_native, true, IsQuickCardUsable, _panelCard, confirmEnabled, _panelAim);
+                _targeting.IgnoredUiObject = _cardPanel.Root;
+                if (!_panelTouchBound) {
+                    Stage.inst.onTouchEnd.AddCapture(OnQuickCardTouchEnd);
+                    _panelTouchBound = true;
+                }
+                if (_panelAim && !_cardPanel.Expanded) ClearQuickCardSelection();
+                if (_panelAim) UpdateQuickCardAim();
+            } catch (Exception ex) { FailQuickCardPanel(ex); }
+        }
+
+        private void OnQuickCardSelected(UIHandCard_Button_Card item) {
+            try {
+                if (!_native.Refresh() || !_native.CanAct(_attempted, allowCardPreview: true)) return;
+                if (ReferenceEquals(item, _panelCard)) { ClearQuickCardSelection(); return; }
+                if (!IsQuickCardUsable(item) || !TryGetQuickCardKind(item, out var kind, out var action,
+                    out var targetKind, out bool building, out int range) || action == null) return;
+                ClearQuickCardSelection();
+                ClearSkillAim();
+                _panelCard = item; _panelAction = action; _panelSn = _native.Sn;
+                _panelGuid = item.CardData.Guid; _panelKind = kind; _panelTargetKind = targetKind;
+                _panelBuilding = building; _panelLandRange = range;
+                _panelSelfConfirm = kind == QuickCardKind.Self;
+                if (!_panelSelfConfirm) {
+                    _panelAim = true;
+                    item.CardScope(true);
+                    _native.CloseCardPreview();
+                    _targeting.IgnoredUiObject = _cardPanel.Root;
+                    UpdateQuickCardAim();
+                }
+            } catch (Exception ex) { FailQuickCardPanel(ex); }
+        }
+
+        private bool IsSameQuickCardAction() {
+            var item = _panelCard;
+            return item != null && !item.isDisposed && !item.IsRelease && item.CardData != null &&
+                item.CardData.Guid == _panelGuid && _native.View != null && _native.Sn == _panelSn &&
+                _native.Cards != null && _native.Cards.Contains(item) &&
+                _native.Logic?.action.playerAction == PlayerActionEnum.CARD && _native.Room != null &&
+                !_native.Room._finishSn.Contains(_panelSn);
+        }
+
+        private void UpdateQuickCardAim() {
+            if (!_panelAim || _panelCard == null || _panelAction == null) return;
+            if (!IsSameQuickCardAction()) { ClearQuickCardSelection(); return; }
+            var usableCards = _native.Logic?.action.UsableCards;
+            if (usableCards == null || !usableCards.Contains(_panelCard._config.Id) || !_panelAction.VailStatus()) {
+                ClearQuickCardSelection(); return;
+            }
+            var anchor = _cardPanel.GetAnchor(_panelCard._config.Id);
+            if (anchor == null) { ClearQuickCardSelection(); return; }
+            _native.CloseCardPreview();
+            _cardLine.Update(anchor);
+            if (_panelKind == QuickCardKind.Target) {
+                var allowed = _native.CardTargets(_panelAction);
+                if (allowed == null) { _preview.Hide(); _targeting.Clear(); return; }
+                var hit = _targeting.DetectPanelTarget(_native, _panelTargetKind, allowed, true);
+                if (hit.Id == 0) _preview.Hide();
+                else _preview.Update(_native, hit.Id, _panelCard._config.NameID, UIStringType.Card,
+                    _panelCard._config.Id, showMonsterInfo: false, unavailable: !hit.Valid);
+                ClearBuildingPreview();
+            } else if (_panelKind == QuickCardKind.Land) {
+                var land = _targeting.DetectPanelLand(_native, _panelLandRange, _panelBuilding, true, out bool valid);
+                UpdateBuildingPreview(_panelAction as Card_Building, valid ? land : null);
+                if (land == null) _preview.Hide();
+                else _preview.UpdateLand(land.Id, _panelCard._config.NameID, _panelCard._config.Id,
+                    unavailable: !valid);
+            }
+        }
+
+        private void OnQuickCardTouchEnd(EventContext e) {
+            if (!_panelAim || e.inputEvent == null || e.inputEvent.button != 0 || _cardPanel.IsPointerOnControl) return;
+            try {
+                Stage.inst.CancelClick(e.inputEvent.touchId);
+                FinishQuickCardAim();
+            } catch (Exception ex) { FailQuickCardPanel(ex); }
+        }
+
+        private void FinishQuickCardAim() {
+            if (!_panelAim || _panelCard == null || _panelAction == null) return;
+            if (!_native.Refresh() || !IsSameQuickCardAction()) { ClearQuickCardSelection(); return; }
+            if (_panelKind == QuickCardKind.Target) {
+                var allowed = _native.CardTargets(_panelAction);
+                var hit = _targeting.DetectPanelTarget(_native, _panelTargetKind, allowed, true);
+                if (hit.Id == 0) { ClearQuickCardSelection(); return; }
+                if (!hit.Valid) {
+                    _preview.Update(_native, hit.Id, _panelCard._config.NameID, UIStringType.Card,
+                        _panelCard._config.Id, showMonsterInfo: false, unavailable: true);
+                    return; // Red highlight + unavailable tip remain until the player moves or cancels.
+                }
+                UseQuickCard(hit.Id, null, null);
+                return;
+            }
+            if (_panelKind == QuickCardKind.Land) {
+                var land = _targeting.DetectPanelLand(_native, _panelLandRange, _panelBuilding, true, out bool valid);
+                if (land == null) { ClearQuickCardSelection(); return; }
+                if (!valid) {
+                    _preview.UpdateLand(land.Id, _panelCard._config.NameID, _panelCard._config.Id, unavailable: true);
+                    return;
+                }
+                List<int>? buildingIds = null;
+                if (_panelBuilding && !TryGetBuildingIds(land, out buildingIds)) return;
+                UseQuickCard(0, land, buildingIds);
+            }
+        }
+
+        private void ConfirmQuickSelfCard() {
+            try {
+                if (!_panelSelfConfirm || _panelCard == null || !_native.Refresh() || !IsSameQuickCardAction() ||
+                    !IsQuickCardUsable(_panelCard)) return;
+                UseQuickCard(0, null, null);
+            } catch (Exception ex) { FailQuickCardPanel(ex); }
+        }
+
+        private void UseQuickCard(long targetId, UnitLand? land, List<int>? buildingIds) {
+            var item = _panelCard;
+            if (item == null || item.CardData == null || !_native.Refresh() || !IsSameQuickCardAction()) {
+                ClearQuickCardSelection(); return;
+            }
+            long sn = _panelSn;
+            int guid = _panelGuid;
+            int cardId = item._config.Id;
+            TargetKind targetKind = _panelTargetKind;
+            try {
+                item.CardScope(false);
+                ClearBuildingPreview();
+                ClearQuickCardSelection();
+                _attempted = sn;
+                MarkInputConsume.Consume();
+                if (_native.View != null) _native.View.launchHotZone.selectedIndex = 0;
+                _native.Forbid();
+                _native.Self!.cardContainer.PreUseCardGuid = guid;
+                item.com_Card.visible = false;
+                _native.MoveUsedCard(item);
+                if (land != null) {
+                    _native.Logic!.card.RequestUseEffectCardC2S(sn, cardId, null,
+                        new List<int> { land.Id }, 0, buildingIds);
+                } else if (targetId != 0) {
+                    _native.Logic!.card.RequestUseEffectCardC2S(sn, cardId, new List<long> { targetId });
+                    if (targetKind == TargetKind.Player) _native.Logic.action.playerAction = PlayerActionEnum.NONE;
+                } else {
+                    _native.Logic!.card.RequestUseEffectCardC2S(sn, cardId);
+                }
+            } catch (Exception ex) {
+                SdkLog.Warn("DirectTargetCast", "快捷卡牌使用失败，请检查原版操作状态：" + ex.Message);
+                try { _native.RecoverBeforeSend(sn); } catch (Exception) { }
+                throw;
+            }
+        }
+
+        private void FailQuickCardPanel(Exception ex) {
+            _panelFault = true;
+            ClearQuickCardPanel();
+            SdkLog.Warn("DirectTargetCast", "快捷效果牌面板暂不可用，不影响原版手牌拖动：" + ex.Message);
+        }
+
+        private void ClearQuickCardSelection() {
+            var item = _panelCard;
+            bool wasAiming = _panelAim;
+            _panelCard = null; _panelAction = null; _panelSn = 0; _panelGuid = 0;
+            _panelKind = QuickCardKind.Unsupported; _panelTargetKind = TargetKind.Player;
+            _panelBuilding = false; _panelLandRange = -1; _panelAim = false; _panelSelfConfirm = false;
+            if (wasAiming && item != null && !item.isDisposed) {
+                try { item.CardScope(false); } catch (Exception) { }
+            }
+            _targeting.Clear(); _preview.Hide(); _cardLine.Hide(); ClearBuildingPreview();
+        }
+
+        private void ClearQuickCardPanel() {
+            ClearQuickCardSelection();
+            _cardLine.Hide();
+            _cardPanel.Clear();
+            _targeting.IgnoredUiObject = null;
+            if (_panelTouchBound) {
+                Stage.inst.onTouchEnd.RemoveCapture(OnQuickCardTouchEnd);
+                _panelTouchBound = false;
+            }
         }
 
         private void TickCards() {
@@ -98,6 +359,7 @@ namespace DirectTargetCast.Features {
                 item.onDragEnd.AddCapture(OnCardEnd);
                 if (!_boundCards.Contains(item)) _boundCards.Add(item);
             }
+            TickQuickCardPanel();
             var dragged = _dragCard;
             if (dragged == null) return;
             if (!ReferenceEquals(GObject.draggingObject, dragged)) { CancelCardAim(); return; }
@@ -107,7 +369,7 @@ namespace DirectTargetCast.Features {
         private void OnCardStart(EventContext e) {
             if (!_cardsEnabled || _cardFault || _disposed || !(e.sender is UIHandCard_Button_Card item)) return;
             try {
-                CancelCardAim(); ClearSkillAim();
+                CancelCardAim(); ClearSkillAim(); ClearQuickCardSelection();
                 if (!_native.Refresh()) return;
                 if (!GetCard(item, out _, out _) && !GetLandCard(item, out _, out _, out _)) return;
                 _dragCard = item; _dragView = _native.View; _dragSn = _native.Sn;
@@ -356,6 +618,8 @@ namespace DirectTargetCast.Features {
         }
         private void ClearCards() {
             ReleaseCardDragLock(); CancelCardAim(resumeNativeDrag: true);
+            ClearQuickCardPanel();
+            _panelFault = false;
             foreach (var item in _boundCards) Unbind(item);
             _boundCards.Clear();
         }
