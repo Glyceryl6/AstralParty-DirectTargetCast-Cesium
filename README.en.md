@@ -1,6 +1,7 @@
 # DirectTargetCast — Direct Target Casting for Cards and Skills
 
-**Version:** 1.4.0  
+**Version:** 1.4.1
+
 **Mod ID:** `DirectTargetCast`  
 **SDK:** CesiumLoader 4.1.14
 
@@ -20,7 +21,8 @@ Directly aim at valid targets instead of opening the original target-selection w
 ### Quick Effect Cards panel
 
 - Click the **Quick Effect Cards** header above the skill controls to expand or collapse the panel.
-- Cards are grouped by `CardType`. Each entry shows a thumbnail and copy count; hovering shows the card name.
+- Cards are grouped by their actual target: player (self, teammate, or self/teammate), monster, player/monster, tile, and building. Enemy-player or unusual player-target combinations use a separate player group. Each entry shows a thumbnail and copy count; hovering shows the card name.
+- Battle cards such as Attack, Defend and Counter are excluded from this panel.
 - Select a card to enter its corresponding action:
   - **Player/monster target:** shows the native marker line; click a valid highlighted target to use the card.
   - **Tile target:** highlights the tile; click a valid tile to use the card.
@@ -37,7 +39,8 @@ The original hand-card drag flow remains available. Supported player, monster, t
 
 ## Target rules
 
-- Card target categories are read from the game's `CardInfoConfigure.CardType` and `CardTargetType`; card IDs are no longer maintained in a separate JSON list.
+- Card categories are read from `CardInfoConfigure.CardType`, `CardTargetType`, `IsContainSelf`, `IsContainPlayer`, `IsContainMonster`, `IsFriendly` and `IsHostile`; no per-card ID list is maintained in JSON.
+- The panel only lists recognized non-battle effect cards and building cards. Attack, Defend and Counter cards are excluded.
 - Ordinary tile-effect cards keep the native range check. Building cards are classified separately and are not limited by ordinary card range.
 - Cards requiring multiple tile selections keep the original selection flow.
 - Skill target categories and target-count parameters remain in `Resources/target_rules.json` because no single native API has yet been confirmed to replace those rules.
