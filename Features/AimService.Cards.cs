@@ -31,35 +31,56 @@ namespace DirectTargetCast.Features {
             return action != null && action.GetType().Name == "Card_" + item._config.Id;
         }
 
-        private bool GetCard(UIHandCard_Button_Card item, out Card? action, out TargetRule? rule) {
-            action = null; rule = null;
-            if (!TryGetCardAction(item, out action) ||
-                !_rules.Cards.TryGetValue(item._config.Id, out rule) || !rule.IsSingle(item._config.Params)) {
-                action = null; rule = null; return false;
+        private bool GetCard(UIHandCard_Button_Card item, out Card? action, out TargetKind kind) {
+            action = null; kind = TargetKind.Player;
+            if (!TryGetCardAction(item, out action)) return false;
+
+            var config = item._config;
+            if (config.CardType != CardType.Effect || config.CardTargetType != CardTargetType.Target) {
+                action = null; return false;
             }
             // 20007 may require two players in PvP; never reduce it to one target.
-            if (item._config.Id == 20007 && _native.Room!.IsPVP() && !_native.Room.IsCampaign()) return false;
+            if (config.Id == 20007 && _native.Room!.IsPVP() && !_native.Room.IsCampaign()) {
+                action = null; return false;
+            }
             // 21018/21019 have normal single-target CardAction when present as actual hand cards.
             // Never intercept an outer choice card or any other choice-effect implementation.
-            if (action is IChoiceEffectCard && item._config.Id != 21018 && item._config.Id != 21019) return false;
+            if (action is IChoiceEffectCard && config.Id != 21018 && config.Id != 21019) {
+                action = null; return false;
+            }
+
+            // Card.GetTargetPlayers uses these same two flags to include/exclude Hero and Monster.
+            // The native candidate list remains authoritative for team, life and range checks.
+            bool includesPlayers = config.IsContainPlayer;
+            bool includesMonsters = config.IsContainMonster;
+            if (!includesPlayers && !includesMonsters) { action = null; return false; }
+            kind = includesPlayers && includesMonsters ? TargetKind.Enemy :
+                includesMonsters ? TargetKind.Monster : TargetKind.Player;
             return true;
         }
 
-        private bool GetLandCard(UIHandCard_Button_Card item, out Card? action, out LandTargetRule? rule, out int range) {
-            action = null; rule = null; range = -1;
-            if (!TryGetCardAction(item, out action) ||
-                !_rules.LandCards.TryGetValue(item._config.Id, out rule) || !rule.IsSingle(item._config.Params) ||
-                rule.Building != (action is Card_Building) ||
-                (!rule.Building && item._config.CardTargetType != CardTargetType.Land)) {
-                action = null; rule = null; return false;
+        private bool GetLandCard(UIHandCard_Button_Card item, out Card? action, out bool building, out int range) {
+            action = null; building = false; range = -1;
+            if (!TryGetCardAction(item, out action)) return false;
+
+            var config = item._config;
+            building = config.CardType == CardType.Build && action is Card_Building;
+            bool effectLand = config.CardType == CardType.Effect &&
+                config.CardTargetType == CardTargetType.Land && !(action is Card_Building);
+            if (!building && !effectLand) { action = null; return false; }
+            if (action is IChoiceEffectCard) { action = null; building = false; return false; }
+
+            // Card_Building always selects one empty building slot and has no distance limit.
+            if (building) return true;
+
+            // Current ordinary land-effect cards use Params[0] as their range and select one tile.
+            // Their CardAddDistance bonus matches the original CardAction implementation.
+            var selfProperty = _native.Self?.Property;
+            if (config.Params.Count < 1 || selfProperty == null) {
+                action = null; return false;
             }
-            try {
-                int distanceBonus = rule.AddCardDistance ? _native.Self!.Property.CardAddDistance.Value : 0;
-                range = rule.GetRange(item._config.Params, distanceBonus);
-                return true;
-            } catch (Exception) {
-                action = null; rule = null; range = -1; return false;
-            }
+            range = config.Params[0] + selfProperty.CardAddDistance.Value;
+            return true;
         }
 
         private void TickCards() {
@@ -118,17 +139,17 @@ namespace DirectTargetCast.Features {
             if (!IsSameCardAction(item)) { HideCardTarget(); return; }
             // The preview may have finished loading asynchronously after native CardScope(true).
             _native.CloseCardPreview();
-            if (GetLandCard(item, out var landAction, out var landRule, out int range)) {
+            if (GetLandCard(item, out var landAction, out bool building, out int range)) {
                 _preview.Hide();
-                var land = InHand(Stage.inst.touchPosition) ? null : _targeting.DetectLand(_native, range, landRule!.Building, true);
+                var land = InHand(Stage.inst.touchPosition) ? null : _targeting.DetectLand(_native, range, building, true);
                 UpdateBuildingPreview(landAction as Card_Building, land);
                 return;
             }
             ClearBuildingPreview();
-            if (!GetCard(item, out var action, out var rule)) { HideCardTarget(); return; }
+            if (!GetCard(item, out var action, out TargetKind kind)) { HideCardTarget(); return; }
             var targets = _native.CardTargets(action!);
             if (targets == null || InHand(Stage.inst.touchPosition)) { HideCardTarget(); return; }
-            long target = _targeting.DetectCard(_native, rule!.Kind, targets, item, true, out var point);
+            long target = _targeting.DetectCard(_native, kind, targets, item, true, out var point);
             _preview.Update(_native, target, item._config.NameID, UIStringType.Card, item._config.Id, point, showMonsterInfo: true);
         }
         private void HideCardTarget() { _targeting.Clear(); _preview.Hide(); ClearBuildingPreview(); }
@@ -221,11 +242,11 @@ namespace DirectTargetCast.Features {
                 }
 
                 Card? action = null;
-                TargetRule? playerRule = null;
-                LandTargetRule? landRule = null;
+                TargetKind playerKind = TargetKind.Player;
+                bool landBuilding = false;
                 int landRange = -1;
-                bool playerTarget = GetCard(item, out action, out playerRule);
-                bool landTarget = !playerTarget && GetLandCard(item, out action, out landRule, out landRange);
+                bool playerTarget = GetCard(item, out action, out playerKind);
+                bool landTarget = !playerTarget && GetLandCard(item, out action, out landBuilding, out landRange);
                 if (!_cardsEnabled || _cardFault || (!playerTarget && !landTarget) ||
                     !UnityEngine.Input.GetMouseButtonUp(0) || InHand(Stage.inst.touchPosition)) {
                     MoveOutsideHotZone(item);
@@ -234,13 +255,13 @@ namespace DirectTargetCast.Features {
 
                 _native.CloseCardPreview();
                 if (landTarget) {
-                    var land = _targeting.DetectLand(_native, landRange, landRule!.Building, false);
+                    var land = _targeting.DetectLand(_native, landRange, landBuilding, false);
                     if (land == null) {
                         if (!MoveIntoHotZone(item)) MoveOutsideHotZone(item);
                         return;
                     }
                     List<int>? buildingIds = null;
-                    if (landRule.Building && !TryGetBuildingIds(land, out buildingIds)) {
+                    if (landBuilding && !TryGetBuildingIds(land, out buildingIds)) {
                         if (!MoveIntoHotZone(item)) MoveOutsideHotZone(item);
                         return;
                     }
@@ -263,7 +284,7 @@ namespace DirectTargetCast.Features {
 
                 var allowed = _native.CardTargets(action!);
                 if (allowed == null) { MoveOutsideHotZone(item); return; }
-                long target = _targeting.DetectCard(_native, playerRule!.Kind, allowed, item, false, out _);
+                long target = _targeting.DetectCard(_native, playerKind, allowed, item, false, out _);
                 if (target == 0) {
                     // Only on release without a legal target, let the normal drag-end open its
                     // selection/confirmation window. The invisible native rectangle is unchanged.
@@ -281,7 +302,7 @@ namespace DirectTargetCast.Features {
                 _native.MoveUsedCard(item);
                 sendStarted = true;
                 _native.Logic!.card.RequestUseEffectCardC2S(sn, item._config.Id, new List<long> { target });
-                if (playerRule.Kind == TargetKind.Player) _native.Logic.action.playerAction = PlayerActionEnum.NONE;
+                if (playerKind == TargetKind.Player) _native.Logic.action.playerAction = PlayerActionEnum.NONE;
             } catch (Exception ex) {
                 if (!retained && !item.isDisposed) {
                     try { MoveOutsideHotZone(item); } catch (Exception) { item.onDragEnd.Retain(); _lockedCard = item; retained = true; }
