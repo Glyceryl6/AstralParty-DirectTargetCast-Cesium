@@ -1,6 +1,6 @@
 # DirectTargetCast — Direct Target Casting for Cards and Skills
 
-**Version:** 1.4.4
+**Version:** 1.4.5
 
 **Mod ID:** `DirectTargetCast`  
 **SDK:** CesiumLoader 4.1.14
@@ -32,9 +32,11 @@ Directly aim at valid targets instead of opening the original target-selection w
   - **Building card:** ignores ordinary card range, but requires a valid empty building slot and shows the native building preview.
   - **Self target:** enables the bottom **Confirm Use** button.
 - Unsupported cards and cards with no currently valid target are grayed out.
-- An invalid target is highlighted red and displays **Unavailable** below the target prompt. Clicking it does nothing and keeps the aim line visible.
-- Clicking a non-target area cancels the current aim. Selecting another card replaces the previous selection.
+- An invalid target is highlighted red and displays **Unavailable** below the target prompt. The aim line also turns bright red. Clicking it does nothing and keeps aim mode active.
+- When no target is selected, a clear left-click instruction appears near the pointer. Clicking a non-target area cancels the current aim. Selecting another card replaces the previous selection.
 - Panel aiming shows only the target/card prompt; it does not show the monster information panel used during physical card dragging.
+- The panel is temporarily hidden by `FightWindow`, `LandShopWindow`, `RelicWindow`, card-selection windows and skill cut-ins; its expanded state is restored when the window closes. Press `F8` to expand/collapse the panel (rebindable in the native key settings).
+- In the original hand, a player/monster-target effect card can also be clicked without dragging to enter aim mode. Left-click a valid target to use it; invalid targets show a red highlight and ray. Clicking empty space cancels. This click mode does not apply to tile or building cards.
 - When aiming at a teammate or monster, an estimated healing/damage value appears below the target prompt. This works both for physical hand-card dragging and the quick panel. Monster damage includes the current effects of Ninja Throwing Darts, Piercing Gun, Mark, Reverse Scale, Fragile Core, Ashes and Stabilization Core.
 
 ### Original hand-card dragging
@@ -60,8 +62,10 @@ AstralParty_ModLoader/mods/DirectTargetCast/config.json
 - `cards.enabled`: enables the quick-card panel and card target casting.
 - `skills.enabled`: enables active-skill target casting.
 - `skills.shortcut`: skill-aim shortcut; defaults to `G`.
+- `cards.panel.enabled`: show the quick-card panel; defaults to `true`. Disabling it does not disable native hand-card targeting.
+- `cards.panel.toggleShortcut`: quick-card panel expand/collapse shortcut; defaults to `F8`.
 
-The shortcut can also be changed in the game's native key-binding page.
+Both shortcuts can also be changed in the game's native key-binding page.
 
 ## Installation
 
@@ -72,6 +76,6 @@ The shortcut can also be changed in the game's native key-binding page.
 
 ## Compatibility and validation
 
-This source update targets CesiumLoader SDK 4.1.14. The delivery is an incremental source package and does not include a compiled DLL verified in-game. The custom pink skill badge and tooltip, panel state across modal windows, monster pre-selection drag behavior, card thumbnail click/hover behavior, visibility outside the local turn, estimated healing/damage values, red target highlights and building previews still require in-game testing. Estimates are client-side previews based on the native card description and current target state; the server remains authoritative. Cards without a parseable numeric effect value do not display an estimate.
+This source update targets CesiumLoader SDK 4.1.14. The delivery is an incremental source package and does not include a compiled DLL verified in-game. The custom pink skill badge and tooltip, panel state and hiding over FightWindow/LandShopWindow/RelicWindow, panel shortcut/config toggle, native hand-card click-to-aim, monster pre-selection drag behavior, estimated healing/damage values, red target rays and building previews still require in-game testing. Estimates are client-side previews based on the native card description and current target state; the server remains authoritative. Cards without a parseable numeric effect value do not display an estimate.
 
 Quick target casting is not enabled in PvP, tutorial, spectator, replay or unsupported solo modes.

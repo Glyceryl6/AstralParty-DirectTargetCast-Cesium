@@ -1,4 +1,4 @@
-# 构建与维护 / DirectTargetCast 1.4.4
+# 构建与维护 / DirectTargetCast 1.4.5
 
 ## 构建
 
@@ -122,3 +122,15 @@ dotnet build .\DirectTargetCast.csproj -c Release
 - `Targeting.SetPreviewMonsterHover` 复用原版 `CharacterAnimator.OnMarkHoverEnter/Exit` 高亮；预选窗口目标提示仅显示名称和卡牌预计伤害，不重复显示怪物属性面板。
 - `Features/AimService.Cards.cs` 统一直接目标提交逻辑，预选窗口目标与原有卡图四角/鼠标命中目标共用原版请求、操作锁、已用卡牌列表和清理流程。取消、无效目标、窗口外释放及场景切换时清理预选窗口和高亮。
 - `Features/LocalTooltip.cs` 为新增文件；`CardSelectionPanel.cs`、`AimService.Cards.cs`、`AimService.Skills.cs`、`AimService.cs`、`Targeting.cs` 为修改文件。SDK 继续使用 CesiumLoader 4.1.14。
+
+
+## v1.4.5 面板显示控制与手牌点击瞄准
+
+- `NativeContext.IsQuickPanelBlocked` 通过 `UIManager` 缓存字段检查 `FightWindow`、`LandShopWindow`、`RelicWindow` 是否显示。面板只隐藏根组件，不清除 `_expanded`，这些透明窗口关闭后恢复原状态。
+- 新增 `cards.panel.enabled` 配置项，默认开启；关闭时只停用快捷面板，不停用原版手牌的指向功能。新增 `cards.panel.toggleShortcut`，默认 `F8`，并在原版按键设置分组中增加第二行。
+- `CardSelectionPanel.ToggleExpanded()` 由快捷键调用；标题按钮仍然可用。
+- `AimService.Cards` 为原版手牌卡片注册 `onClick` 捕获。仅当 `GetCard` 识别为单目标玩家/怪物效果牌且原版 `UsableCards` 允许时，单击（未拖动）进入瞄准。`DisplayCard()` 暂时保留卡牌抬起状态，目标点击由 `Stage.onTouchEnd` 捕获并取消原始 UI 点击；合法目标调用原版 `RequestUseEffectCardC2S`。地块、建筑和自身卡牌不走此点击流程。
+- `Targeting.DetectSkillHit`、`DetectCardHit` 返回目标 ID 与合法状态。非法但可识别的目标继续使用原版高亮并染红；`SkillAimLine.SetInvalid` 将 1013 号原版射线染红。目标为空时 `TargetPreview.ShowInstruction` 显示左键操作说明；技能、快捷面板及原版手牌点击瞄准均更新提示。
+- 原版手牌拖动的普通地块效果牌及建筑牌使用 `DetectPanelLand` 返回候选地块与合法状态；合法建筑位置显示原版建筑预览，提示文本显示地块名称，松开后提交原版地块/建筑请求。非法地块显示红色高亮与「不可用」，释放时回退原版选择流程。检测时允许原版 `BattleLandTipWindow` 覆盖在地块上，避免地块名称提示出现后反而挡住地块命中。
+- 修复快捷面板 `Rebuild` 中卡牌动作绑定变量，确保每个卡牌条目持有对应 `CardAction`。
+- 需要实机验证：FightWindow/LandShopWindow/RelicWindow 显隐、F8 冲突检测、单击卡牌后移动鼠标、左侧玩家行/地图怪物命中、非法目标红色射线、建筑地块名称与放置。
