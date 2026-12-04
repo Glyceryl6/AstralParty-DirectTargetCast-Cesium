@@ -18,7 +18,7 @@ namespace DirectTargetCast {
         private bool _settingsFault;
         private bool _configWarned;
         public override string Name => "DirectTargetCast";
-        public override string Version => "1.3.1";
+        public override string Version => "1.3.2";
         public override string Author => "Glyceryl6";
         public override string Description => "效果牌、地块与主动技能指向施放，拖牌时预览怪物信息。";
 
