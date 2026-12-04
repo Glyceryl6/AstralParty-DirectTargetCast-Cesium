@@ -1,7 +1,7 @@
 {
   "id": "DirectTargetCast",
   "name": "效果牌与技能指向施放",
-  "version": "1.4.4",
+  "version": "1.4.5",
   "author": "Glyceryl6",
   "description": "快捷效果牌按目标对象分类，支持指向施放与预计治疗/伤害提示，技能目标图标独立显示。",
   "permissions": 7,

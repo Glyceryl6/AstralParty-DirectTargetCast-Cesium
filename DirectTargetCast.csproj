@@ -5,7 +5,7 @@
     <Nullable>enable</Nullable>
     <AssemblyName>DirectTargetCast</AssemblyName>
     <RootNamespace>DirectTargetCast</RootNamespace>
-    <Version>1.4.4</Version>
+    <Version>1.4.5</Version>
   </PropertyGroup>
   <!-- 使用同一游戏版本的原生 HybridCLR 引用程序集，不随 Mod 分发。 -->
   <ItemGroup>
