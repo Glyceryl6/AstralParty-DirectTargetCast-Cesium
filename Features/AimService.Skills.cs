@@ -15,7 +15,7 @@ namespace DirectTargetCast.Features {
         // sits immediately to its left and is independent of the cooldown overlay.
         private UIHandCard_Button_Skill? _skillButton;
         private UIHandCardPanel? _skillBadgeView;
-        private UIExpression_Button_MapChat? _skillTargetBadge;
+        private GComponent? _skillTargetBadge;
         private GImage? _skillTargetIcon;
 
         private readonly SkillAimLine _line = new();
@@ -95,6 +95,7 @@ namespace DirectTargetCast.Features {
                 _skillTargetBadge.tooltips = targetTooltip;
             _skillTargetBadge.visible = true;
             _skillTargetBadge.touchable = true;
+            _skillTargetBadge.opaque = true;
             _skillTargetBadge.grayed = false;
             _skillTargetBadge.alpha = 1f;
 
@@ -111,29 +112,38 @@ namespace DirectTargetCast.Features {
 
         private void CreateSkillTargetBadge(UIHandCardPanel view) {
             RestoreSkillButtonVisual();
-            // Reuse the game's actual mark/chat button package: this preserves its
-            // original pink surface and native hover/pressed transitions.
-            var badge = UIExpression_Button_MapChat.CreateInstance();
-            if (badge == null) throw new InvalidOperationException("无法创建原版标记按钮");
-            badge.name = "DirectTargetCast.SkillTargetBadge";
+            // Keep the original custom-drawn circular badge. Only its palette changes
+            // to pink; the shadow, layered rings, icon treatment and dimensions remain.
+            var badge = new GComponent {
+                name = "DirectTargetCast.SkillTargetBadge",
+                touchable = true,
+                opaque = true
+            };
             badge.SetSize(58f, 58f);
-            badge.mode = ButtonMode.Common;
-            badge.changeStateOnClick = false;
-            badge.touchable = true; // Hover tooltip only; the click handler intentionally does nothing.
-            badge.title = string.Empty;
+            badge.sortingOrder = 32000;
             badge.tooltips = string.Empty;
-            if (badge.status != null) badge.status.selectedIndex = 0;
             badge.onClick.Set((EventCallback0)(() => { }));
 
-            // Hide the package's default mark glyph and place the selected native HP /
-            // Attack image in its center without changing the texture's aspect ratio.
-            var defaultIcon = badge.GetChild("icon");
-            if (defaultIcon != null) {
-                defaultIcon.visible = false;
-                defaultIcon.touchable = false;
-            }
+            var shadow = new GGraph { touchable = false };
+            shadow.SetSize(58f, 58f);
+            shadow.DrawEllipse(58f, 58f, new Color(0f, 0f, 0f, .42f));
+            shadow.SetXY(0f, 2f);
+            badge.AddChild(shadow);
+
+            var outer = new GGraph { touchable = false };
+            outer.SetSize(56f, 56f);
+            outer.DrawEllipse(56f, 56f, new Color(.86f, .36f, .57f, 1f));
+            outer.SetXY(1f, 0f);
+            badge.AddChild(outer);
+
+            var inner = new GGraph { touchable = false };
+            inner.SetSize(49f, 49f);
+            inner.DrawEllipse(49f, 49f, new Color(.98f, .72f, .82f, 1f));
+            inner.SetXY(4.5f, 3.5f);
+            badge.AddChild(inner);
+
             var icon = new GImage { name = "DirectTargetCast.SkillTargetIcon", touchable = false };
-            icon.color = Color.white;
+            icon.color = new Color(.28f, .24f, .18f, 1f);
             icon.alpha = 1f;
             icon.grayed = false;
             badge.AddChild(icon);
