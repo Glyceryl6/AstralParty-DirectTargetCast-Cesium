@@ -18,9 +18,9 @@ namespace DirectTargetCast {
         private bool _settingsFault;
         private bool _configWarned;
         public override string Name => "DirectTargetCast";
-        public override string Version => "1.4.0";
+        public override string Version => "1.4.1";
         public override string Author => "Glyceryl6";
-        public override string Description => "效果牌快捷面板、效果牌与主动技能指向施放。";
+        public override string Description => "效果牌按目标对象分类，快捷施放效果牌与主动技能。";
 
         public override void OnInitialize() {
             try { _service = new AimService(new TargetRules()); }
