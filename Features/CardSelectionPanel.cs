@@ -39,8 +39,20 @@ namespace DirectTargetCast.Features {
             internal bool Enabled;
         }
 
+        private enum CardCategory {
+            PlayerSelf = 0,
+            PlayerTeammate = 1,
+            PlayerSelfAndTeammate = 2,
+            PlayerEnemy = 3,
+            PlayerOther = 4,
+            Monster = 5,
+            PlayerAndMonster = 6,
+            Land = 7,
+            Building = 8
+        }
+
         private sealed class Group {
-            internal CardType Type;
+            internal CardCategory Category;
             internal readonly List<Entry> Entries = new List<Entry>();
             internal float Height;
         }
@@ -144,13 +156,83 @@ namespace DirectTargetCast.Features {
         }
 
         private static string MakeSignature(List<UIHandCard_Button_Card> cards) {
-            var sb = new StringBuilder(cards.Count * 12);
+            var sb = new StringBuilder(cards.Count * 20);
             foreach (var item in cards) {
                 if (item == null || item.isDisposed || item.IsRelease || item.CardData == null) continue;
-                sb.Append(item.CardData.Guid).Append(':').Append(item._config.Id).Append(':')
-                    .Append((int)item._config.CardType).Append(';');
+                var config = item._config;
+                sb.Append(item.CardData.Guid).Append(':').Append(config.Id).Append(':')
+                    .Append((int)config.CardType).Append(':').Append((int)config.CardTargetType).Append(':')
+                    .Append(config.IsContainSelf ? '1' : '0')
+                    .Append(config.IsContainPlayer ? '1' : '0')
+                    .Append(config.IsContainMonster ? '1' : '0')
+                    .Append(config.IsFriendly ? '1' : '0')
+                    .Append(config.IsHostile ? '1' : '0').Append(';');
             }
             return sb.ToString();
+        }
+
+        private static bool TryGetCategory(CardInfoConfigure config, out CardCategory category) {
+            category = CardCategory.PlayerSelf;
+
+            // Exclude battle cards first. Other self-target cards can still be
+            // classified by CardTargetType; targeted and land effects use Effect.
+            if (config.CardType == CardType.None || config.CardType == CardType.Attack ||
+                config.CardType == CardType.Defend || config.CardType == CardType.Counter) return false;
+            if (config.CardType == CardType.Build) {
+                category = CardCategory.Building;
+                return true;
+            }
+            if (config.CardTargetType == CardTargetType.Self) {
+                category = CardCategory.PlayerSelf;
+                return true;
+            }
+            if (config.CardType != CardType.Effect) return false;
+
+            switch (config.CardTargetType) {
+                case CardTargetType.Land:
+                    category = CardCategory.Land;
+                    return true;
+
+                case CardTargetType.Target: {
+                    bool containsPlayer = config.IsContainPlayer;
+                    bool containsMonster = config.IsContainMonster;
+                    if (containsPlayer && containsMonster) {
+                        category = CardCategory.PlayerAndMonster;
+                        return true;
+                    }
+                    if (containsMonster) {
+                        category = CardCategory.Monster;
+                        return true;
+                    }
+                    if (!containsPlayer) return false;
+
+                    bool containsSelf = config.IsContainSelf;
+                    bool containsTeammate = config.IsFriendly;
+                    bool containsEnemy = config.IsHostile;
+                    if (containsSelf && containsTeammate && !containsEnemy) {
+                        category = CardCategory.PlayerSelfAndTeammate;
+                        return true;
+                    }
+                    if (!containsSelf && containsTeammate && !containsEnemy) {
+                        category = CardCategory.PlayerTeammate;
+                        return true;
+                    }
+                    if (!containsSelf && !containsTeammate && containsEnemy) {
+                        category = CardCategory.PlayerEnemy;
+                        return true;
+                    }
+                    // Keep unusual combinations visible without mislabelling them
+                    // as self-only, teammate-only or enemy-only cards.
+                    if (containsSelf || containsTeammate || containsEnemy) {
+                        category = CardCategory.PlayerOther;
+                        return true;
+                    }
+                    return false;
+                }
+
+                default:
+                    return false;
+            }
         }
 
         private bool TryBuild() {
@@ -186,14 +268,15 @@ namespace DirectTargetCast.Features {
 
             var logic = native.Logic;
             if (logic == null) return;
-            var grouped = new SortedDictionary<int, Group>();
+            var grouped = new Dictionary<int, Group>();
             foreach (var item in native.Cards!) {
                 if (item == null || item.isDisposed || item.IsRelease || item.CardData == null) continue;
                 var config = item._config;
-                if (config == null || config.CardType == CardType.None) continue;
-                int key = (int)config.CardType;
+                if (config == null || !TryGetCategory(config, out var category)) continue;
+
+                int key = (int)category;
                 if (!grouped.TryGetValue(key, out var group)) {
-                    group = new Group { Type = config.CardType };
+                    group = new Group { Category = category };
                     grouped.Add(key, group);
                 }
                 Entry? existing = null;
@@ -253,14 +336,14 @@ namespace DirectTargetCast.Features {
         }
 
         private void BuildGroup(GComponent parent, Group group, float x, float y, float width, GameLogicManager logic) {
-            var section = new GComponent { name = "DirectTargetCast.CardGroup." + group.Type, touchable = false, opaque = false };
+            var section = new GComponent { name = "DirectTargetCast.CardGroup." + group.Category, touchable = false, opaque = false };
             section.SetSize(width, group.Height);
             section.SetXY(x, y);
             var bg = new GGraph { touchable = false };
             bg.SetSize(width, group.Height);
             bg.DrawRect(width, group.Height, 1, new Color(.43f, .48f, .56f, .66f), GroupFill);
             section.AddChild(bg);
-            AddText(section, CategoryName(group.Type), 18, 10f, 2f, width - 18f, 25f,
+            AddText(section, CategoryName(group.Category), 18, 10f, 2f, width - 18f, 25f,
                 SecondaryText, bold: true);
 
             for (int i = 0; i < group.Entries.Count; i++) {
@@ -362,18 +445,18 @@ namespace DirectTargetCast.Features {
             _root.sortingOrder = 32750;
         }
 
-        private static string CategoryName(CardType type) {
-            switch (type) {
-                case CardType.Attack: return "攻击牌";
-                case CardType.Defend: return "防御牌";
-                case CardType.Effect: return "效果牌";
-                case CardType.Counter: return "反击牌";
-                case CardType.Event: return "事件牌";
-                case CardType.Luck: return "幸运牌";
-                case CardType.Jinx: return "厄运牌";
-                case CardType.Curse: return "诅咒牌";
-                case CardType.Build: return "建筑牌";
-                default: return "其他";
+        private static string CategoryName(CardCategory category) {
+            switch (category) {
+                case CardCategory.PlayerSelf: return "玩家 · 自身";
+                case CardCategory.PlayerTeammate: return "玩家 · 队友";
+                case CardCategory.PlayerSelfAndTeammate: return "玩家 · 自身 / 队友";
+                case CardCategory.PlayerEnemy: return "玩家 · 敌方";
+                case CardCategory.PlayerOther: return "玩家 · 其他组合";
+                case CardCategory.Monster: return "怪物";
+                case CardCategory.PlayerAndMonster: return "玩家 / 怪物";
+                case CardCategory.Land: return "地块";
+                case CardCategory.Building: return "建筑";
+                default: return "其他目标";
             }
         }
 
