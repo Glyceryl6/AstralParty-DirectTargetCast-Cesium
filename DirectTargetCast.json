@@ -1,9 +1,9 @@
 {
   "id": "DirectTargetCast",
   "name": "效果牌与技能指向施放",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "author": "Glyceryl6",
-  "description": "快捷效果牌按目标对象分类，排除战斗牌，支持指向施放与自身确认，技能目标图标独立显示。",
+  "description": "快捷效果牌按目标对象分类，支持指向施放与预计治疗/伤害提示，技能目标图标独立显示。",
   "permissions": 7,
   "sdkVersion": "4.1.14",
   "dependencies": []
