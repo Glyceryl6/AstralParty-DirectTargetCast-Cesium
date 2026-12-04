@@ -130,6 +130,7 @@ namespace DirectTargetCast.Features {
         private bool IsQuickCardUsable(UIHandCard_Button_Card item) {
             if (!TryGetQuickCardKind(item, out var kind, out var action, out _, out bool building, out int range) || action == null)
                 return false;
+            if (!_native.CanAct(_attempted, allowCardPreview: true)) return false;
             var usable = _native.Logic?.action.UsableCards;
             if (usable == null || !usable.Contains(item._config.Id) || !action.VailStatus()) return false;
             if (kind == QuickCardKind.Self) return true;
@@ -159,7 +160,8 @@ namespace DirectTargetCast.Features {
 
         private void TickQuickCardPanel() {
             bool visible = _cardsEnabled && !_cardFault && !_panelFault && _dragCard == null && GObject.draggingObject == null &&
-                _native.Cards != null && _native.Cards.Count > 0 && _native.CanAct(_attempted, allowCardPreview: true);
+                _native.Cards != null && _native.Cards.Count > 0 && !GRoot.inst.hasModalWindow && !GRoot.inst.modalWaiting &&
+                !UIManager.inst.cardWindow.isShowing && !UIManager.inst.battleSelectMonster.isShowing;
             if (!visible) { ClearQuickCardPanel(); return; }
             try {
                 _cardPanel.OnSelect = OnQuickCardSelected;
