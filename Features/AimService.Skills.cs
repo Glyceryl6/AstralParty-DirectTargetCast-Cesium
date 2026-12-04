@@ -17,6 +17,8 @@ namespace DirectTargetCast.Features {
         private UIHandCardPanel? _skillBadgeView;
         private GComponent? _skillTargetBadge;
         private GImage? _skillTargetIcon;
+        private LocalTooltip? _skillTooltip;
+        private string _skillTargetTooltipText = string.Empty;
 
         private readonly SkillAimLine _line = new();
         private Skill? _aimSkill;
@@ -90,9 +92,10 @@ namespace DirectTargetCast.Features {
             _skillTargetIcon.color = Color.white;
             _skillTargetIcon.alpha = 1f;
             _skillTargetIcon.grayed = false;
-            string targetTooltip = SkillTargetTooltip(rule.Kind, room!.IsPVP());
-            if (!string.Equals(_skillTargetBadge.tooltips, targetTooltip, StringComparison.Ordinal))
-                _skillTargetBadge.tooltips = targetTooltip;
+            _skillTargetTooltipText = SkillTargetTooltip(rule.Kind, room!.IsPVP());
+            if (GRoot.inst.hasModalWindow || GRoot.inst.modalWaiting || UIManager.inst.skill.isShowing)
+                _skillTooltip?.Hide();
+            else _skillTooltip?.Tick();
             _skillTargetBadge.visible = true;
             _skillTargetBadge.touchable = true;
             _skillTargetBadge.opaque = true;
@@ -112,8 +115,8 @@ namespace DirectTargetCast.Features {
 
         private void CreateSkillTargetBadge(UIHandCardPanel view) {
             RestoreSkillButtonVisual();
-            // Keep the original custom-drawn circular badge. Only its palette changes
-            // to pink; the shadow, layered rings, icon treatment and dimensions remain.
+            // Keep the custom-drawn badge. Use the game's deep pink (#ff2c91) with
+            // a black outline; do not replace the existing button with a native asset.
             var badge = new GComponent {
                 name = "DirectTargetCast.SkillTargetBadge",
                 touchable = true,
@@ -123,6 +126,13 @@ namespace DirectTargetCast.Features {
             badge.sortingOrder = 32000;
             badge.tooltips = string.Empty;
             badge.onClick.Set((EventCallback0)(() => { }));
+            badge.onRollOver.Add((EventCallback0)(() => {
+                if (!string.IsNullOrWhiteSpace(_skillTargetTooltipText)) {
+                    _skillTooltip ??= new LocalTooltip();
+                    _skillTooltip.Show(_skillTargetTooltipText);
+                }
+            }));
+            badge.onRollOut.Add((EventCallback0)(() => _skillTooltip?.Hide()));
 
             var shadow = new GGraph { touchable = false };
             shadow.SetSize(58f, 58f);
@@ -130,20 +140,20 @@ namespace DirectTargetCast.Features {
             shadow.SetXY(0f, 2f);
             badge.AddChild(shadow);
 
-            var outer = new GGraph { touchable = false };
-            outer.SetSize(56f, 56f);
-            outer.DrawEllipse(56f, 56f, new Color(.86f, .36f, .57f, 1f));
-            outer.SetXY(1f, 0f);
-            badge.AddChild(outer);
+            var outline = new GGraph { touchable = false };
+            outline.SetSize(56f, 56f);
+            outline.DrawEllipse(56f, 56f, Color.black);
+            outline.SetXY(1f, 0f);
+            badge.AddChild(outline);
 
-            var inner = new GGraph { touchable = false };
-            inner.SetSize(49f, 49f);
-            inner.DrawEllipse(49f, 49f, new Color(.98f, .72f, .82f, 1f));
-            inner.SetXY(4.5f, 3.5f);
-            badge.AddChild(inner);
+            var fill = new GGraph { touchable = false };
+            fill.SetSize(52f, 52f);
+            fill.DrawEllipse(52f, 52f, new Color(1f, 44f / 255f, 145f / 255f, 1f));
+            fill.SetXY(3f, 2f);
+            badge.AddChild(fill);
 
             var icon = new GImage { name = "DirectTargetCast.SkillTargetIcon", touchable = false };
-            icon.color = new Color(.28f, .24f, .18f, 1f);
+            icon.color = Color.white;
             icon.alpha = 1f;
             icon.grayed = false;
             badge.AddChild(icon);
@@ -173,6 +183,9 @@ namespace DirectTargetCast.Features {
         }
 
         private void RestoreSkillButtonVisual() {
+            _skillTooltip?.Dispose();
+            _skillTooltip = null;
+            _skillTargetTooltipText = string.Empty;
             var badge = _skillTargetBadge;
             _skillTargetBadge = null;
             _skillTargetIcon = null;
