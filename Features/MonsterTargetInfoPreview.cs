@@ -7,7 +7,7 @@ using UI;
 using UnityEngine;
 
 namespace DirectTargetCast.Features {
-    /// <summary>Read-only copy of the stock monster-selection row, shown above the local aim tip.</summary>
+    /// <summary>Read-only copy of the stock monster-selection row, embedded in the local aim tip.</summary>
     internal sealed class MonsterTargetInfoPreview : IDisposable {
         private static readonly MethodInfo? RefreshItem = typeof(BattleMonsterWindow).GetMethod(
             "RefreshMonsterItem", BindingFlags.Instance | BindingFlags.NonPublic);
@@ -17,13 +17,13 @@ namespace DirectTargetCast.Features {
         private int _lastRefreshFrame = -1000;
         private bool _fault;
 
-        internal bool Update(BattlePlayerData target) {
+        internal bool Update(BattlePlayerData target, GComponent parent) {
             if (_fault || target?.player == null || target.characterType != CharacterType.Monster) {
                 Hide();
                 return false;
             }
             try {
-                EnsureItem();
+                EnsureItem(parent);
                 if (_targetId != target.player.Id || Time.frameCount - _lastRefreshFrame >= 6) {
                     _item!.data = target.player.Id;
                     _item.list_buff.numItems = 0;
@@ -47,9 +47,8 @@ namespace DirectTargetCast.Features {
             }
         }
 
-        private void EnsureItem() {
-            var root = GRoot.inst;
-            if (_item != null && !_item.isDisposed && _item.parent == root) return;
+        private void EnsureItem(GComponent parent) {
+            if (_item != null && !_item.isDisposed && ReferenceEquals(_item.parent, parent)) return;
             DisposeItem();
             if (RefreshItem == null) throw new MissingMethodException("BattleMonsterWindow.RefreshMonsterItem");
             _item = UIButton_MonsterItem.CreateInstance();
@@ -58,8 +57,8 @@ namespace DirectTargetCast.Features {
             _item.SetSize(_item.sourceWidth, _item.sourceHeight);
             _item.touchable = false;
             _item.opaque = false;
-            _item.sortingOrder = 3101;
-            root.AddChild(_item);
+            // Insert above the background but below txt_Tip so the original tip remains topmost.
+            parent.AddChildAt(_item, Math.Min(1, parent.numChildren));
         }
 
         internal Vector2 Measure(float maxWidth, float maxHeight) {
@@ -73,9 +72,7 @@ namespace DirectTargetCast.Features {
 
         internal void Place(Vector2 topLeft) {
             if (_item == null || _item.isDisposed) return;
-            var root = GRoot.inst;
-            var currentTopLeft = root.GlobalToLocal(Targeting.ScreenPoint(_item, 0f, 0f));
-            _item.SetXY(_item.x + topLeft.x - currentTopLeft.x, _item.y + topLeft.y - currentTopLeft.y);
+            _item.SetXY(topLeft.x, topLeft.y);
             _item.visible = true;
         }
 

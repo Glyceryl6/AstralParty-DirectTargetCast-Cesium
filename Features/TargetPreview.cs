@@ -13,7 +13,12 @@ namespace DirectTargetCast.Features {
     internal sealed class TargetPreview : IDisposable {
         private UIExpression_Com_Preview? _hud;
         private GTextField? _label;
+        private GObject? _background;
         private string? _lastText;
+        private float _baseHudWidth, _baseHudHeight;
+        private float _baseBackgroundX, _baseBackgroundY;
+        private float _baseLabelX, _baseLabelY, _baseLabelWidth, _baseLabelHeight;
+        private float _baseLabelRightPadding, _baseLabelBottomPadding;
         private readonly MonsterTargetInfoPreview _monsterInfo = new MonsterTargetInfoPreview();
         private bool _fault;
 
@@ -44,7 +49,7 @@ namespace DirectTargetCast.Features {
                     $"Use {green} on {red}", $"{red} に {green} を使用", $"给 {red} 使用 {green}",
                     $"對 {red} 使用 {green}", $"{red}에게 {green} 사용");
                 if (string.IsNullOrEmpty(text)) text = $"给 {red} 使用 {green}";
-                bool hasMonsterInfo = showMonsterInfo && target.characterType == CharacterType.Monster && _monsterInfo.Update(target);
+                bool hasMonsterInfo = showMonsterInfo && target.characterType == CharacterType.Monster && _monsterInfo.Update(target, _hud!);
                 if (!hasMonsterInfo) _monsterInfo.Hide();
                 Show(text, aimPoint, hasMonsterInfo);
             } catch (Exception ex) {
@@ -158,6 +163,17 @@ namespace DirectTargetCast.Features {
             _hud.name = "DirectTargetCastTargetPreview";
             _hud.touchable = false; _hud.opaque = false; _hud.sortingOrder = 3100;
             _label = _hud.txt_Tip;
+            _background = _hud.GetChildAt(0);
+            _baseHudWidth = _hud.width;
+            _baseHudHeight = _hud.height;
+            _baseBackgroundX = _background.x;
+            _baseBackgroundY = _background.y;
+            _baseLabelX = _label.x;
+            _baseLabelY = _label.y;
+            _baseLabelWidth = _label.width;
+            _baseLabelHeight = _label.height;
+            _baseLabelRightPadding = Mathf.Max(0f, _baseHudWidth - (_baseLabelX + _baseLabelWidth));
+            _baseLabelBottomPadding = Mathf.Max(4f, _baseHudHeight - (_baseLabelY + _baseLabelHeight));
             // Exactly the same package text object, background, layout, font and relations as stock.
             // Explicitly enable UBB, which BattlePlayerMarkMessage also uses in the game.
             _label.UBBEnabled = true;
@@ -171,41 +187,68 @@ namespace DirectTargetCast.Features {
                 _label!.text = text;
                 _lastText = text;
             }
-            // Keep the stock rounded tip intact. The monster row is stacked immediately above it.
-            float hudScale = Mathf.Min(1f, Mathf.Min((root.width - 8f) / Mathf.Max(1f, _hud!.width),
+
+            // Put the original monster row inside the original rounded preview component.
+            // Expanding the component and its background makes the frame wrap both sections.
+            _hud!.SetScale(1f, 1f);
+            Vector2 infoSize = showMonsterInfo
+                ? _monsterInfo.Measure(Mathf.Max(1f, root.width - 24f),
+                    Mathf.Max(1f, root.height - _baseLabelHeight - _baseLabelBottomPadding - 32f))
+                : Vector2.zero;
+            bool hasInfo = infoSize.y > 0f;
+            float topPadding = hasInfo ? 8f : _baseLabelY;
+            float infoGap = hasInfo ? 8f : 0f;
+            float desiredWidth = hasInfo ? Mathf.Max(_baseHudWidth, infoSize.x + 16f) : _baseHudWidth;
+            desiredWidth = Mathf.Min(desiredWidth, Mathf.Max(48f, root.width - 8f));
+            float labelWidth = Mathf.Max(1f, desiredWidth - _baseLabelX - _baseLabelRightPadding);
+            float labelY = hasInfo ? topPadding + infoSize.y + infoGap : _baseLabelY;
+            float desiredHeight = hasInfo
+                ? labelY + _baseLabelHeight + _baseLabelBottomPadding
+                : _baseHudHeight;
+
+            _hud.SetSize(desiredWidth, desiredHeight);
+            if (_background != null && !_background.isDisposed) {
+                _background.SetXY(_baseBackgroundX, _baseBackgroundY);
+                _background.SetSize(desiredWidth, desiredHeight);
+            }
+            _label!.SetXY(_baseLabelX, labelY);
+            _label.SetSize(labelWidth, _baseLabelHeight);
+            if (hasInfo) _monsterInfo.Place(new Vector2((desiredWidth - infoSize.x) * .5f, topPadding));
+            else _monsterInfo.Hide();
+
+            float hudScale = Mathf.Min(1f, Mathf.Min((root.width - 8f) / Mathf.Max(1f, _hud.width),
                 (root.height - 8f) / Mathf.Max(1f, _hud.height)));
             _hud.SetScale(hudScale, hudScale);
             float hudWidth = _hud.width * hudScale;
             float hudHeight = _hud.height * hudScale;
-            Vector2 infoSize = showMonsterInfo
-                ? _monsterInfo.Measure(Mathf.Max(1f, root.width - 8f), Mathf.Max(1f, root.height - hudHeight - 20f))
-                : Vector2.zero;
-            float infoGap = infoSize.y > 0f ? 8f : 0f;
-            float stackHeight = infoSize.y + infoGap + hudHeight;
             var cursor = root.GlobalToLocal(aimPoint ?? Stage.inst.touchPosition);
             float hudX = Mathf.Clamp(cursor.x - hudWidth * .5f, 4f, Mathf.Max(4f, root.width - hudWidth - 4f));
-            float desiredHudY = cursor.y - hudHeight - 28f;
-            if (desiredHudY < 4f || (infoSize.y > 0f && desiredHudY - infoGap - infoSize.y < 4f))
-                desiredHudY = cursor.y + 28f;
-            float stackBottom = Mathf.Clamp(desiredHudY + hudHeight, stackHeight + 4f, Mathf.Max(stackHeight + 4f, root.height - 4f));
-            float hudY = stackBottom - hudHeight;
+            float hudY = cursor.y - hudHeight - 28f;
+            if (hudY < 4f) hudY = cursor.y + 28f;
+            hudY = Mathf.Clamp(hudY, 4f, Mathf.Max(4f, root.height - hudHeight - 4f));
             var currentTopLeft = root.GlobalToLocal(Targeting.ScreenPoint(_hud, 0f, 0f));
             _hud.SetXY(_hud.x + hudX - currentTopLeft.x, _hud.y + hudY - currentTopLeft.y);
             _hud.visible = true;
-            if (infoSize.y > 0f) {
-                float infoX = Mathf.Clamp(hudX + (hudWidth - infoSize.x) * .5f, 4f, Mathf.Max(4f, root.width - infoSize.x - 4f));
-                _monsterInfo.Place(new Vector2(infoX, hudY - infoGap - infoSize.y));
-            } else {
-                _monsterInfo.Hide();
+        }
+        private void RestoreHudLayout() {
+            if (_hud == null || _hud.isDisposed || _label == null || _label.isDisposed) return;
+            _hud.SetScale(1f, 1f);
+            _hud.SetSize(_baseHudWidth, _baseHudHeight);
+            if (_background != null && !_background.isDisposed) {
+                _background.SetXY(_baseBackgroundX, _baseBackgroundY);
+                _background.SetSize(_baseHudWidth, _baseHudHeight);
             }
+            _label.SetXY(_baseLabelX, _baseLabelY);
+            _label.SetSize(_baseLabelWidth, _baseLabelHeight);
         }
         internal void Hide() {
             if (_hud != null && !_hud.isDisposed) _hud.visible = false;
+            RestoreHudLayout();
             _monsterInfo.Hide();
         }
         public void Dispose() {
             var hud = _hud;
-            _hud = null; _label = null; _lastText = null;
+            _hud = null; _label = null; _background = null; _lastText = null;
             _monsterInfo.Dispose();
             if (hud != null && !hud.isDisposed) { hud.RemoveFromParent(); hud.Dispose(); }
         }
