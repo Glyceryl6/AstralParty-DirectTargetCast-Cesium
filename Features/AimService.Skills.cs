@@ -14,7 +14,7 @@ namespace DirectTargetCast.Features {
         // sits immediately to its left and is independent of the cooldown overlay.
         private UIHandCard_Button_Skill? _skillButton;
         private UIHandCardPanel? _skillBadgeView;
-        private GComponent? _skillTargetBadge;
+        private UIExpression_Button_MapChat? _skillTargetBadge;
         private GImage? _skillTargetIcon;
 
         private readonly SkillAimLine _line = new();
@@ -70,15 +70,32 @@ namespace DirectTargetCast.Features {
                 rule.Kind == TargetKind.Player ? menu?.image_HP?.texture : menu?.image_Attack?.texture;
             if (texture == null) return; // Expression package may not be loaded yet; retry next frame.
 
-            if (!ReferenceEquals(_skillBadgeView, view) || _skillTargetBadge == null || _skillTargetBadge.isDisposed)
-                CreateSkillTargetBadge(view);
+            if (!ReferenceEquals(_skillBadgeView, view) || _skillTargetBadge == null || _skillTargetBadge.isDisposed) {
+                try { CreateSkillTargetBadge(view); }
+                catch (Exception ex) {
+                    // A badge resource failure must not disable the actual skill aim hooks.
+                    RestoreSkillButtonVisual();
+                    SdkLog.Warn("DirectTargetCast", "技能目标图标暂不可用，不影响技能指向施放：" + ex.Message);
+                    return;
+                }
+            }
             if (_skillTargetBadge == null || _skillTargetIcon == null) return;
-            _skillTargetIcon.texture = texture;
-            _skillTargetIcon.color = new Color(.28f, .24f, .18f, 1f);
+            if (!ReferenceEquals(_skillTargetIcon.texture, texture)) {
+                _skillTargetIcon.texture = texture;
+                FitSkillTargetIcon(_skillTargetIcon, texture, 34f);
+            }
+            // Keep the original mark-HUD texture's native pink/white colors. The old
+            // brown tint made the icon look unrelated to the in-game mark menu.
+            _skillTargetIcon.color = Color.white;
             _skillTargetIcon.alpha = 1f;
             _skillTargetIcon.grayed = false;
-            _skillTargetIcon.SetSize(31f, 31f);
+            string targetTooltip = SkillTargetTooltip(rule.Kind, room!.IsPVP());
+            if (!string.Equals(_skillTargetBadge.tooltips, targetTooltip, StringComparison.Ordinal))
+                _skillTargetBadge.tooltips = targetTooltip;
             _skillTargetBadge.visible = true;
+            _skillTargetBadge.touchable = true;
+            _skillTargetBadge.grayed = false;
+            _skillTargetBadge.alpha = 1f;
 
             // Place the badge outside the original button so the game's cooldown mask,
             // grayscale and click state can never cover or disable it.
@@ -93,36 +110,29 @@ namespace DirectTargetCast.Features {
 
         private void CreateSkillTargetBadge(UIHandCardPanel view) {
             RestoreSkillButtonVisual();
-            var badge = new GComponent {
-                name = "DirectTargetCast.SkillTargetBadge",
-                touchable = false,
-                opaque = false
-            };
+            // Reuse the game's actual mark/chat button package: this preserves its
+            // original pink surface and native hover/pressed transitions.
+            var badge = UIExpression_Button_MapChat.CreateInstance();
+            if (badge == null) throw new InvalidOperationException("无法创建原版标记按钮");
+            badge.name = "DirectTargetCast.SkillTargetBadge";
             badge.SetSize(58f, 58f);
-            badge.sortingOrder = 32000;
+            badge.mode = ButtonMode.Common;
+            badge.changeStateOnClick = false;
+            badge.touchable = true; // Hover tooltip only; the click handler intentionally does nothing.
+            badge.title = string.Empty;
+            badge.tooltips = string.Empty;
+            if (badge.status != null) badge.status.selectedIndex = 0;
+            badge.onClick.Set((EventCallback0)(() => { }));
 
-            var shadow = new GGraph { touchable = false };
-            shadow.SetSize(58f, 58f);
-            shadow.DrawEllipse(58f, 58f, new Color(0f, 0f, 0f, .42f));
-            shadow.SetXY(0f, 2f);
-            badge.AddChild(shadow);
-
-            var outer = new GGraph { touchable = false };
-            outer.SetSize(56f, 56f);
-            outer.DrawEllipse(56f, 56f, new Color(.69f, .52f, .27f, 1f));
-            outer.SetXY(1f, 0f);
-            badge.AddChild(outer);
-
-            var inner = new GGraph { touchable = false };
-            inner.SetSize(49f, 49f);
-            inner.DrawEllipse(49f, 49f, new Color(.91f, .84f, .68f, 1f));
-            inner.SetXY(4.5f, 3.5f);
-            badge.AddChild(inner);
-
+            // Hide the package's default mark glyph and place the selected native HP /
+            // Attack image in its center without changing the texture's aspect ratio.
+            var defaultIcon = badge.GetChild("icon");
+            if (defaultIcon != null) {
+                defaultIcon.visible = false;
+                defaultIcon.touchable = false;
+            }
             var icon = new GImage { name = "DirectTargetCast.SkillTargetIcon", touchable = false };
-            icon.SetSize(31f, 31f);
-            icon.SetXY(13.5f, 12.5f);
-            icon.color = new Color(.28f, .24f, .18f, 1f);
+            icon.color = Color.white;
             icon.alpha = 1f;
             icon.grayed = false;
             badge.AddChild(icon);
@@ -130,6 +140,25 @@ namespace DirectTargetCast.Features {
             _skillBadgeView = view;
             _skillTargetBadge = badge;
             _skillTargetIcon = icon;
+        }
+
+        private static void FitSkillTargetIcon(GImage icon, NTexture texture, float maxSize) {
+            float aspect = texture == null || texture.height <= 0
+                ? 1f : Mathf.Max(.1f, texture.width / (float)texture.height);
+            float width = aspect >= 1f ? maxSize : maxSize * aspect;
+            float height = aspect >= 1f ? maxSize / aspect : maxSize;
+            icon.SetSize(width, height);
+            icon.SetXY((58f - width) * .5f, (58f - height) * .5f);
+        }
+
+        private static string SkillTargetTooltip(TargetKind kind, bool isPvp) {
+            if (kind == TargetKind.Player)
+                return GameSettings.GetDataForLanguage("Skill target: players", "スキル対象：プレイヤー", "技能目标：玩家", "技能目標：玩家", "스킬 대상: 플레이어");
+            if (kind == TargetKind.Monster)
+                return GameSettings.GetDataForLanguage("Skill target: monsters", "スキル対象：モンスター", "技能目标：怪物", "技能目標：怪物", "스킬 대상: 몬스터");
+            return isPvp
+                ? GameSettings.GetDataForLanguage("Skill target: enemy players", "スキル対象：敵プレイヤー", "技能目标：敌方玩家", "技能目標：敵方玩家", "스킬 대상: 적 플레이어")
+                : GameSettings.GetDataForLanguage("Skill target: enemies", "スキル対象：敵", "技能目标：敌方玩家或怪物", "技能目標：敵方玩家或怪物", "스킬 대상: 적 플레이어 또는 몬스터");
         }
 
         private void RestoreSkillButtonVisual() {
