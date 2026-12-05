@@ -1,6 +1,6 @@
 # DirectTargetCast — Direct Target Casting for Cards and Skills
 
-**Version:** 1.4.7
+**Version:** 1.4.8
 
 **Mod ID:** `DirectTargetCast`  
 **SDK:** CesiumLoader 4.1.14

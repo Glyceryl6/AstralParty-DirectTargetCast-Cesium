@@ -1,6 +1,6 @@
 # DirectTargetCast — 效果牌与技能指向施放
 
-**版本：1.4.7**
+**版本：1.4.8**
 
 **Mod ID：** `DirectTargetCast`  
 **SDK：** CesiumLoader 4.1.14
