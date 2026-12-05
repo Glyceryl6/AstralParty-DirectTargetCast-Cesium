@@ -44,16 +44,16 @@ namespace DirectTargetCast.Features {
                 opaque = false,
                 visible = _visible
             };
-            root.SetSize(120f, 38f);
+            root.SetSize(120f, 40f);
             root.sortingOrder = 32760;
 
             var outline = new GGraph { touchable = false };
-            outline.DrawRoundRect(120f, 38f, new Color(.015f, .018f, .026f, .98f),
+            outline.DrawRoundRect(120f, 40f, new Color(.015f, .018f, .026f, .98f),
                 new[] { 6f, 6f, 6f, 6f });
             root.AddChild(outline);
 
             var background = new GGraph { touchable = false };
-            background.DrawRoundRect(116f, 34f, new Color(.10f, .12f, .17f, .98f),
+            background.DrawRoundRect(116f, 36f, new Color(.10f, .12f, .17f, .98f),
                 new[] { 5f, 5f, 5f, 5f });
             background.SetXY(2f, 2f);
             root.AddChild(background);
@@ -68,11 +68,11 @@ namespace DirectTargetCast.Features {
                 color = Color.white
             };
             TextFormat format = label.textFormat;
-            format.size = 18;
+            format.size = 20;
             format.bold = true;
             format.color = Color.white;
             label.textFormat = format;
-            label.SetXY(12f, 3f);
+            label.SetXY(12f, 4f);
             label.SetSize(96f, 32f);
             root.AddChild(label);
 
@@ -88,8 +88,8 @@ namespace DirectTargetCast.Features {
             var owner = GRoot.inst;
             if (owner == null) return;
 
-            float width = Mathf.Clamp(_message.Length * 18f + 28f, 112f, 420f);
-            const float height = 38f;
+            float width = Mathf.Clamp(_message.Length * 20f + 28f, 112f, 420f);
+            const float height = 40f;
             _root.SetSize(width, height);
             if (_outline != null && !_outline.isDisposed) _outline.DrawRoundRect(width, height,
                 new Color(.015f, .018f, .026f, .98f), new[] { 6f, 6f, 6f, 6f });
@@ -99,7 +99,7 @@ namespace DirectTargetCast.Features {
                     new Color(.10f, .12f, .17f, .98f), new[] { 5f, 5f, 5f, 5f });
             }
             _label.text = _message;
-            _label.SetXY(12f, 3f);
+            _label.SetXY(12f, 4f);
             _label.SetSize(width - 24f, 32f);
 
             Vector2 point = owner.GlobalToLocal(Stage.inst.touchPosition);

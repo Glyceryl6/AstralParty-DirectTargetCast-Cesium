@@ -141,15 +141,17 @@ namespace DirectTargetCast.Features {
             badge.AddChild(shadow);
 
             var outline = new GGraph { touchable = false };
-            outline.SetSize(56f, 56f);
-            outline.DrawEllipse(56f, 56f, Color.black);
-            outline.SetXY(1f, 0f);
+            // Keep the original self-drawn circle, but make the black ring about 1 mm
+            // thick at the game's UI scale (4 UI units on a 58-unit badge).
+            outline.SetSize(58f, 58f);
+            outline.DrawEllipse(58f, 58f, Color.black);
+            outline.SetXY(0f, 0f);
             badge.AddChild(outline);
 
             var fill = new GGraph { touchable = false };
-            fill.SetSize(52f, 52f);
-            fill.DrawEllipse(52f, 52f, new Color(1f, 44f / 255f, 145f / 255f, 1f));
-            fill.SetXY(3f, 2f);
+            fill.SetSize(50f, 50f);
+            fill.DrawEllipse(50f, 50f, new Color(1f, 44f / 255f, 145f / 255f, 1f));
+            fill.SetXY(4f, 4f);
             badge.AddChild(fill);
 
             var icon = new GImage { name = "DirectTargetCast.SkillTargetIcon", touchable = false };
