@@ -107,22 +107,28 @@ namespace DirectTargetCast.Features {
                 format.bold = true;
                 format.color = Color.white;
                 _label.textFormat = format;
+                // Start with an unconstrained native measurement. Some builds keep the
+                // preceding fixed width while changing autoSize, so also allow one em per
+                // CJK character (and a generous Latin estimate) as a lower bound.
                 _label.singleLine = true;
                 _label.autoSize = AutoSizeType.Both;
                 _label.text = _message;
-                float naturalWidth = _label.textWidth + 4f;
-                float maxWidth = Mathf.Max(32f, Mathf.Min(720f, owner.width - 8f));
+                float estimated = 8f;
+                foreach (char c in _message) estimated += _fontSize * (c > 127 ? 1.1f : .72f);
+                float naturalWidth = Mathf.Max(_label.textWidth + 8f, estimated);
+                float maxWidth = Mathf.Max(32f, Mathf.Min(760f, owner.width - 8f));
                 float measuredWidth = Mathf.Min(maxWidth, Mathf.Max(112f, naturalWidth + 24f));
                 float labelWidth = Mathf.Max(8f, measuredWidth - 24f);
-                if (naturalWidth > labelWidth) {
-                    _label.singleLine = false;
-                    _label.autoSize = AutoSizeType.Height;
-                    _label.width = labelWidth;
-                }
-                float measuredHeight = Mathf.Max(_fontSize + 20f, _label.textHeight + 12f);
+
+                // Set the real width before reassigning text. Keep native auto-height
+                // enabled: switching back to None can clip wrapped text at the old height.
                 _label.autoSize = AutoSizeType.None;
-                _label.SetXY(12f, 3f);
-                _label.SetSize(labelWidth, measuredHeight - 6f);
+                _label.singleLine = false;
+                _label.SetSize(labelWidth, Mathf.Max(32f, _fontSize + 12f));
+                _label.autoSize = AutoSizeType.Height;
+                _label.text = _message;
+                float measuredHeight = Mathf.Max(_fontSize + 20f, Mathf.Max(_label.height, _label.textHeight) + 14f);
+                _label.SetXY(12f, 7f);
                 _root.SetSize(measuredWidth, measuredHeight);
                 if (_outline != null && !_outline.isDisposed) _outline.DrawRoundRect(measuredWidth, measuredHeight,
                     new Color(.015f, .018f, .026f, .98f), new[] { 6f, 6f, 6f, 6f });
