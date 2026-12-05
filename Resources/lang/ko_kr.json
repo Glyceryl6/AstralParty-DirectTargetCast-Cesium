@@ -73,5 +73,7 @@
   "skill_target_teammate": "아군 대상",
   "target_land_name": "타일 ({0})",
   "target_unavailable": "사용할 수 없음",
-  "target_use_action": "{0}에게 {1} 사용"
+  "target_use_action": "{0}에게 {1} 사용",
+  "config_monster_direct_drag": "기본 손패 카드를 지도 위 몬스터로 직접 드래그해 지정합니다. 끄더라도 사전 선택 목록(활성화된 경우) 또는 기본 몬스터 선택 창에서 대상을 선택할 수 있습니다.",
+  "config_monster_preselect": "몬스터 대상 효과 카드를 드래그할 때 기본 몬스터 사전 선택 목록을 표시합니다. 끄더라도 지도 직접 지정(활성화된 경우)과 기본 몬스터 선택 창은 계속 사용할 수 있습니다."
 }

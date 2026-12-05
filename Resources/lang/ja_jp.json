@@ -73,5 +73,7 @@
   "skill_target_teammate": "味方が対象",
   "target_land_name": "タイル ({0})",
   "target_unavailable": "使用できません",
-  "target_use_action": "{0} に {1} を使用"
+  "target_use_action": "{0} に {1} を使用",
+  "config_monster_direct_drag": "標準の手札カードをマップ上のモンスターへ直接ドラッグして指定できるようにします。無効にしても、事前選択リスト（有効な場合）または標準のモンスター選択ウィンドウから選択できます。",
+  "config_monster_preselect": "モンスター対象の効果カードをドラッグするとき、標準のモンスター事前選択リストを表示します。無効にしても、マップ上の直接指定（有効な場合）と標準の選択ウィンドウは使用できます。"
 }

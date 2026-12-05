@@ -93,7 +93,7 @@ namespace DirectTargetCast.Features {
         }
 
         internal TargetHit DetectCardHit(NativeContext native, TargetKind kind, RepeatedField<long> allowed,
-            UIHandCard_Button_Card card, bool show, out Vector2 point) {
+            UIHandCard_Button_Card card, bool show, out Vector2 point, bool allowMonster = true) {
             Vector2 cursor = Stage.inst.touchPosition;
             point = cursor;
             Vector3 mouse = UnityEngine.Input.mousePosition;
@@ -103,7 +103,7 @@ namespace DirectTargetCast.Features {
             }
 
             long cursorId = Find(native, kind, allowed, cursor, mouse, HitWithoutHand(native, cursor),
-                out var cursorRow, out var cursorActor, out bool cursorValid);
+                out var cursorRow, out var cursorActor, out bool cursorValid, allowMonster);
             if (cursorId != 0 && cursorValid) {
                 if (show) SetHover(cursorRow, cursorActor, true);
                 return new TargetHit(cursorId, true);
@@ -125,7 +125,7 @@ namespace DirectTargetCast.Features {
                 float distance = (p - cursor).sqrMagnitude;
                 var hit = HitWithoutHand(native, p);
                 var world = new Vector3(p.x, Screen.height - p.y, 0f);
-                long id = Find(native, kind, allowed, p, world, hit, out var row, out var actor, out bool valid);
+                long id = Find(native, kind, allowed, p, world, hit, out var row, out var actor, out bool valid, allowMonster);
                 if (id == 0) continue;
                 if (valid && distance < bestValidDistance) {
                     bestValidId = id; bestValidDistance = distance; bestValidRow = row; bestValidActor = actor; point = p;
@@ -146,8 +146,8 @@ namespace DirectTargetCast.Features {
         }
 
         internal long DetectCard(NativeContext native, TargetKind kind, RepeatedField<long> allowed,
-            UIHandCard_Button_Card card, bool show, out Vector2 point) {
-            var hit = DetectCardHit(native, kind, allowed, card, show, out point);
+            UIHandCard_Button_Card card, bool show, out Vector2 point, bool allowMonster = true) {
+            var hit = DetectCardHit(native, kind, allowed, card, show, out point, allowMonster);
             return hit.Valid ? hit.Id : 0;
         }
 
@@ -280,7 +280,7 @@ namespace DirectTargetCast.Features {
 
         private long Find(NativeContext native, TargetKind kind, RepeatedField<long>? allowed, Vector2 screen,
             Vector3 worldScreen, GObject? hit, out UIBattleInfo_Button_PlayerInfo? row,
-            out CharacterAnimator? actor, out bool valid) {
+            out CharacterAnimator? actor, out bool valid, bool allowMonster = true) {
             row = null; actor = null; valid = false;
             if (!OnScreen(screen) || Contains(IgnoredUiObject, screen)) return 0;
             bool blocked = Contains(native.View?.btn_Move, screen) || Contains(native.View?.com_Skill?.btn_Skill, screen);
@@ -305,7 +305,14 @@ namespace DirectTargetCast.Features {
             }
             if (id == 0) { row = null; actor = null; return 0; }
             var target = native.Logic?.battle.GetPlayerDataById(id);
-            if (target?.player == null) { actor = null; return id; }
+            if (target == null) { actor = null; return id; }
+            // This switch is used only by physical hand-card dragging. It deliberately
+            // leaves click-to-aim and quick-panel targeting unchanged.
+            if (!allowMonster && target.characterType == CharacterType.Monster) {
+                row = null; actor = null;
+                return 0;
+            }
+            if (target.player == null) { actor = null; return id; }
             if (actor != null) {
                 var current = target.CharacterInst?.characterAnimator;
                 if (current == null || current.owner?.player?.Id != id) actor = null;

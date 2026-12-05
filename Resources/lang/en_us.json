@@ -73,5 +73,7 @@
   "skill_target_teammate": "Targets teammates",
   "target_land_name": "Tile ({0})",
   "target_unavailable": "Unavailable",
-  "target_use_action": "Use {1} on {0}"
+  "target_use_action": "Use {1} on {0}",
+  "config_monster_direct_drag": "Allow dragging a native hand card directly onto a monster on the map. When disabled, monsters can still be selected through the pre-selection list (if enabled) or the native monster-selection window.",
+  "config_monster_preselect": "Show the native monster pre-selection list while dragging a monster-target effect card. When disabled, the list stays hidden; map targeting (if enabled) and the native monster-selection window remain available."
 }

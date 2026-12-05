@@ -714,9 +714,9 @@ namespace DirectTargetCast.Features {
                 // before the first frame of actual drag motion. The arrow remains the original effect.
                 _cardVisual.Begin(_dragView, item);
                 _dragVisualStarted = true;
-                if (IsMonsterPreviewCard(item)) {
-                    // Keep the native pre-selection list visible while dragging. Its rows are
-                    // also valid drop targets; dropping elsewhere still falls back to CardAction.
+                if (_monsterPreselectEnabled && IsMonsterPreviewCard(item)) {
+                    // The native monster pre-selection list is independently configurable.
+                    // Its rows remain exact targets; map targeting is controlled separately.
                     if (!UIManager.inst.battlePreMonster.isShowing) item.CardScope(true);
                 } else {
                     item.CardScope(false);
@@ -738,7 +738,7 @@ namespace DirectTargetCast.Features {
             // The preview may have finished loading asynchronously after native CardScope(true).
             // Monster-target cards keep BattlePreMonsterWindow open during the drag; all other
             // cards continue to close the native hover preview as before.
-            bool keepMonsterPreview = IsMonsterPreviewCard(item);
+            bool keepMonsterPreview = _monsterPreselectEnabled && IsMonsterPreviewCard(item);
             if (!keepMonsterPreview) _native.CloseCardPreview();
             if (GetLandCard(item, out var landAction, out bool building, out int range)) {
                 _native.CloseCardPreview();
@@ -770,7 +770,8 @@ namespace DirectTargetCast.Features {
                 return;
             }
             if (keepMonsterPreview) _targeting.Clear();
-            var targetHit = _targeting.DetectCardHit(_native, kind, targets, item, true, out var point);
+            var targetHit = _targeting.DetectCardHit(_native, kind, targets, item, true, out var point,
+                allowMonster: _monsterDirectDragEnabled);
             string? impactText = null;
             if (targetHit.Valid && targetHit.Id != 0) {
                 var targetData = _native.Logic?.battle.GetPlayerDataById(targetHit.Id);
@@ -974,7 +975,7 @@ namespace DirectTargetCast.Features {
                     return;
                 }
 
-                if (playerTarget && IsMonsterPreviewCard(item)) {
+                if (playerTarget && _monsterPreselectEnabled && IsMonsterPreviewCard(item)) {
                     var previewAllowed = _native.CardTargets(action!);
                     bool previewRowHit = TryGetPreMonsterTarget(previewAllowed, out long previewTarget, out bool previewValid);
                     if (previewRowHit) {
@@ -1022,7 +1023,8 @@ namespace DirectTargetCast.Features {
 
                 var allowed = _native.CardTargets(action!);
                 if (allowed == null) { MoveOutsideHotZone(item); return; }
-                long target = _targeting.DetectCard(_native, playerKind, allowed, item, false, out _);
+                long target = _targeting.DetectCard(_native, playerKind, allowed, item, false, out _,
+                    allowMonster: _monsterDirectDragEnabled);
                 if (target == 0) {
                     // Only on release without a legal target, let the normal drag-end open its
                     // selection/confirmation window. The invisible native rectangle is unchanged.

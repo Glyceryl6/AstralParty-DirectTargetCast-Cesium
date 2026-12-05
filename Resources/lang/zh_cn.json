@@ -73,5 +73,7 @@
   "skill_target_teammate": "对队友施放",
   "target_land_name": "地块 ({0})",
   "target_unavailable": "不可用",
-  "target_use_action": "给 {0} 使用 {1}"
+  "target_use_action": "给 {0} 使用 {1}",
+  "config_monster_direct_drag": "拖动原版手牌时，允许直接瞄准地图上的怪物。关闭后仍可通过怪物预选列表（若开启）或原版怪物选择窗口选择目标。",
+  "config_monster_preselect": "拖动怪物目标效果牌时显示原版怪物预选列表。关闭后不显示该列表；仍可使用地图直接瞄准（若开启）或原版怪物选择窗口。"
 }

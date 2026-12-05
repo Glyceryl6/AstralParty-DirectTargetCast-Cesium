@@ -36,6 +36,8 @@ namespace DirectTargetCast {
                 config.SetDefault("cards.enabled", true, ConfigDoc.Of(Lang.For("zh_cn", "config_cards_enabled"), Lang.For("zh_tw", "config_cards_enabled"), Lang.For("en_us", "config_cards_enabled")));
                 config.SetDefault("skills.enabled", true, ConfigDoc.Of(Lang.For("zh_cn", "config_skills_enabled"), Lang.For("zh_tw", "config_skills_enabled"), Lang.For("en_us", "config_skills_enabled")));
                 config.SetDefault("cards.panel.enabled", true, ConfigDoc.Of(Lang.For("zh_cn", "config_card_panel_enabled"), Lang.For("zh_tw", "config_card_panel_enabled"), Lang.For("en_us", "config_card_panel_enabled")));
+                config.SetDefault("cards.drag.monster_direct.enabled", true, ConfigDoc.Of(Lang.For("zh_cn", "config_monster_direct_drag"), Lang.For("zh_tw", "config_monster_direct_drag"), Lang.For("en_us", "config_monster_direct_drag")));
+                config.SetDefault("cards.drag.monster_preselect.enabled", true, ConfigDoc.Of(Lang.For("zh_cn", "config_monster_preselect"), Lang.For("zh_tw", "config_monster_preselect"), Lang.For("en_us", "config_monster_preselect")));
                 // Older config.json files may be copied into the renamed Mod directory.
                 var legacy = (KeyCode)config.GetInt("skills.shortcutKey", (int)KeyCode.B);
                 string migrated = legacy == KeyCode.None ? "None" : HotkeyChord.IsSupportedPrimary(legacy) ? HotkeyChord.DisplayKey(legacy) : "G";
@@ -54,7 +56,9 @@ namespace DirectTargetCast {
             if (_config == null || _service == null) return;
             _service.Configure(_config.GetBool("cards.enabled", true), _config.GetBool("skills.enabled", true),
                 _config.GetString(NativeHotkeyGroup.Key, "G"), _config.GetBool("cards.panel.enabled", true),
-                _config.GetString(NativeHotkeyGroup.PanelToggleKey, "F8"));
+                _config.GetString(NativeHotkeyGroup.PanelToggleKey, "F8"),
+                _config.GetBool("cards.drag.monster_direct.enabled", true),
+                _config.GetBool("cards.drag.monster_preselect.enabled", true));
         }
         public override void OnConfigChanged() {
             EnsureConfiguration();

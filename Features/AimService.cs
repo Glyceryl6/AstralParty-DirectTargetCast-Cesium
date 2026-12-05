@@ -15,6 +15,7 @@ namespace DirectTargetCast.Features {
         private readonly CardSelectionPanel _cardPanel = new CardSelectionPanel();
         private readonly TargetRules _rules;
         private bool _cardsEnabled, _skillsEnabled, _panelEnabled, _disposed;
+        private bool _monsterDirectDragEnabled = true, _monsterPreselectEnabled = true;
         private HotkeyChord _shortcut, _panelToggleShortcut;
         private string _shortcutText = "";
         private int _lastPanelToggleFrame = -1;
@@ -22,12 +23,17 @@ namespace DirectTargetCast.Features {
         private UIHandCardPanel? _attachedView;
         private bool _cardFault, _skillFault, _panelTouchBound;
         internal AimService(TargetRules rules) { _rules = rules; }
-        internal void Configure(bool cards, bool skills, string shortcut, bool panelEnabled, string panelToggleShortcut) {
+        internal void Configure(bool cards, bool skills, string shortcut, bool panelEnabled, string panelToggleShortcut,
+            bool monsterDirectDragEnabled, bool monsterPreselectEnabled) {
             if (!cards) ClearCards(preservePanelExpanded: true);
             else if (!panelEnabled) ClearQuickCardPanel(preserveExpanded: true);
+            if (_monsterDirectDragEnabled != monsterDirectDragEnabled || _monsterPreselectEnabled != monsterPreselectEnabled)
+                CancelCardAim(resumeNativeDrag: true);
             if (!skills || shortcut != _shortcutText) ClearSkillAim();
             if (!skills) RemoveSkillHooks();
             _cardsEnabled = cards; _skillsEnabled = skills; _panelEnabled = panelEnabled;
+            _monsterDirectDragEnabled = monsterDirectDragEnabled;
+            _monsterPreselectEnabled = monsterPreselectEnabled;
             _shortcutText = shortcut; _shortcut = HotkeyChord.Parse(shortcut);
             _panelToggleShortcut = HotkeyChord.Parse(panelToggleShortcut);
         }
