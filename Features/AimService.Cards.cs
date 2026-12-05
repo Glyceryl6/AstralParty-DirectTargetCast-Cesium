@@ -31,6 +31,8 @@ namespace DirectTargetCast.Features {
         private TargetKind _handAimKind;
         private long _handAimSn;
         private int _handAimGuid;
+        private bool _handAimBuilding;
+        private int _handAimLandRange = -1;
         private bool _handAimTouchBound;
         private int _handAimStartFrame = -1;
         private int _lastDragEndFrame = -1;
@@ -415,19 +417,32 @@ namespace DirectTargetCast.Features {
                     if (ReferenceEquals(_handAimCard, item)) { ClearHandCardAim(); return; }
                     ClearHandCardAim();
                 }
-                if (!_native.Refresh() || !GetCard(item, out var action, out var kind) || action == null) return;
+                if (!_native.Refresh()) return;
+                Card? action;
+                TargetKind kind = TargetKind.Player;
+                bool buildingAim = false;
+                int landRange = -1;
+                if (!GetCard(item, out action, out kind) || action == null) {
+                    // Building cards use the same click-to-aim interaction as player/monster
+                    // effects, but their target is an empty building slot rather than a player.
+                    if (!GetLandCard(item, out action, out buildingAim, out landRange) ||
+                        !buildingAim || !(action is Card_Building)) return;
+                }
                 e.StopPropagation();
                 ClearQuickCardSelection();
                 ClearSkillAim();
-                StartHandCardAim(item, action, kind);
+                StartHandCardAim(item, action!, kind, buildingAim, landRange);
             } catch (Exception ex) { FailCard(ex); }
         }
 
-        private void StartHandCardAim(UIHandCard_Button_Card item, Card action, TargetKind kind) {
+        private void StartHandCardAim(UIHandCard_Button_Card item, Card action, TargetKind kind,
+            bool buildingAim = false, int landRange = -1) {
             if (item == null || item.isDisposed || item.CardData == null) return;
             _handAimCard = item;
             _handAimAction = action;
             _handAimKind = kind;
+            _handAimBuilding = buildingAim;
+            _handAimLandRange = landRange;
             _handAimSn = _native.Sn;
             _handAimGuid = item.CardData.Guid;
             item.DisplayCard();
@@ -468,6 +483,18 @@ namespace DirectTargetCast.Features {
             }
             _native.CloseCardPreview();
             _cardLine.Update(item);
+            if (_handAimBuilding) {
+                var land = _targeting.DetectPanelLand(_native, _handAimLandRange, true, true, out bool landValid);
+                _cardLine.SetInvalid(land != null && !landValid);
+                if (land == null) {
+                    ClearBuildingPreview();
+                    _preview.ShowInstruction(LandAimPrompt(true));
+                } else {
+                    UpdateBuildingPreview(landValid ? action as Card_Building : null, landValid ? land : null);
+                    _preview.UpdateLand(land, item._config.NameID, item._config.Id, unavailable: !landValid);
+                }
+                return;
+            }
             var allowed = _native.CardTargets(action);
             if (allowed == null) {
                 _preview.ShowInstruction(CardAimPrompt(_handAimKind));
@@ -508,6 +535,16 @@ namespace DirectTargetCast.Features {
                 ClearHandCardAim();
                 return;
             }
+            if (_handAimBuilding) {
+                var land = _targeting.DetectPanelLand(_native, _handAimLandRange, true, true, out bool landValid);
+                if (land == null) { ClearHandCardAim(); return; }
+                if (!landValid || !TryGetBuildingIds(land, out var buildingIds)) {
+                    UpdateHandCardClickAim();
+                    return;
+                }
+                UseHandBuildingClickTarget(land, buildingIds!);
+                return;
+            }
             var allowed = _native.CardTargets(action);
             if (allowed == null) { ClearHandCardAim(); return; }
             var hit = _targeting.DetectPanelTarget(_native, _handAimKind, allowed, true);
@@ -517,6 +554,41 @@ namespace DirectTargetCast.Features {
                 return;
             }
             UseHandCardClickTarget(hit.Id);
+        }
+
+        private void UseHandBuildingClickTarget(UnitLand land, List<int> buildingIds) {
+            var item = _handAimCard;
+            if (item == null || item.CardData == null || !_native.Refresh() || !IsSameHandCardAction()) {
+                ClearHandCardAim();
+                return;
+            }
+            long sn = _handAimSn;
+            int guid = _handAimGuid;
+            int cardId = item._config.Id;
+            bool moved = false;
+            try {
+                item.CardScope(false);
+                item.ZoomOutCard();
+                item.onRollOver.Release();
+                item.onRollOut.Release();
+                ClearHandCardAim(restoreCard: false);
+                ClearBuildingPreview();
+                _attempted = sn;
+                MarkInputConsume.Consume();
+                if (_native.View != null) _native.View.launchHotZone.selectedIndex = 0;
+                _native.Forbid();
+                _native.Self!.cardContainer.PreUseCardGuid = guid;
+                item.com_Card.visible = false;
+                _native.MoveUsedCard(item);
+                moved = true;
+                _native.Logic!.card.RequestUseEffectCardC2S(sn, cardId, null,
+                    new List<int> { land.Id }, 0, buildingIds);
+            } catch (Exception ex) {
+                try { _native.RecoverBeforeSend(sn); } catch (Exception) { }
+                if (!moved && item != null && !item.isDisposed) item.com_Card.visible = true;
+                SdkLog.Warn("DirectTargetCast", "单击手牌放置建筑失败，请检查原版操作状态：" + ex.Message);
+                ClearHandCardAim(restoreCard: !moved);
+            }
         }
 
         private void UseHandCardClickTarget(long targetId) {
@@ -557,6 +629,7 @@ namespace DirectTargetCast.Features {
         private void ClearHandCardAim(bool restoreCard = true) {
             var item = _handAimCard;
             _handAimCard = null; _handAimAction = null; _handAimSn = 0; _handAimGuid = 0; _handAimStartFrame = -1;
+            _handAimBuilding = false; _handAimLandRange = -1;
             if (_handAimTouchBound) {
                 Stage.inst.onTouchEnd.RemoveCapture(OnHandCardAimTouchEnd);
                 _handAimTouchBound = false;
@@ -564,6 +637,7 @@ namespace DirectTargetCast.Features {
             _cardLine.Hide();
             _targeting.Clear();
             _preview.Hide();
+            ClearBuildingPreview();
             if (restoreCard && item != null && !item.isDisposed) {
                 try {
                     item.CardScope(false);
