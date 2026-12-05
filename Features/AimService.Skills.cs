@@ -17,8 +17,13 @@ namespace DirectTargetCast.Features {
         private UIHandCardPanel? _skillBadgeView;
         private GComponent? _skillTargetBadge;
         private GImage? _skillTargetIcon;
-        private LocalTooltip? _skillTooltip;
         private string _skillTargetTooltipText = string.Empty;
+        private GComponent? _nativeSkillContainer;
+        private string? _nativeSkillContainerOriginalTooltip;
+        private GImage? _nativeSkillTipImage;
+        private string? _nativeSkillTipOriginalTooltip;
+        private GImage? _nativeSkillHoverImage;
+        private string? _nativeSkillHoverOriginalTooltip;
 
         private readonly SkillAimLine _line = new();
         private Skill? _aimSkill;
@@ -68,10 +73,18 @@ namespace DirectTargetCast.Features {
                 return;
             }
 
+            string targetTooltip = SkillTargetTooltip(skill.skillId, rule.Kind, room!.IsPVP());
             var menu = (UIManager.inst.expression?.contentPane as UIExpressionWindow)?.com_ChatMenu;
             var texture = room!.IsPVP() ? menu?.image_Attack?.texture :
                 rule.Kind == TargetKind.Player ? menu?.image_HP?.texture : menu?.image_Attack?.texture;
-            if (texture == null) return; // Expression package may not be loaded yet; retry next frame.
+            if (texture == null) {
+                // The native target-tip icon can still show the correct target type even
+                // while the expression package (used only for the badge texture) is loading.
+                _skillTargetTooltipText = targetTooltip;
+                ApplyNativeSkillTooltips(view, targetTooltip);
+                if (_skillTargetBadge != null && !_skillTargetBadge.isDisposed) _skillTargetBadge.visible = false;
+                return;
+            }
 
             if (!ReferenceEquals(_skillBadgeView, view) || _skillTargetBadge == null || _skillTargetBadge.isDisposed) {
                 try { CreateSkillTargetBadge(view); }
@@ -92,10 +105,12 @@ namespace DirectTargetCast.Features {
             _skillTargetIcon.color = Color.white;
             _skillTargetIcon.alpha = 1f;
             _skillTargetIcon.grayed = false;
-            _skillTargetTooltipText = SkillTargetTooltip(skill.skillId, rule.Kind, room!.IsPVP());
-            if (GRoot.inst.hasModalWindow || GRoot.inst.modalWaiting || UIManager.inst.skill.isShowing)
-                _skillTooltip?.Hide();
-            else _skillTooltip?.Tick(_skillTargetTooltipText);
+            _skillTargetTooltipText = targetTooltip;
+            // The visible target icon is part of the native UIHandCard_Com_Skill. Its
+            // package tooltip used to remain the generic "技能目标" label. Update the
+            // native icon and hover overlay as well as our badge, using the same localized
+            // target description. This keeps the game's normal tooltip behavior/style.
+            ApplyNativeSkillTooltips(view, _skillTargetTooltipText);
             _skillTargetBadge.visible = true;
             _skillTargetBadge.touchable = true;
             _skillTargetBadge.opaque = true;
@@ -124,15 +139,8 @@ namespace DirectTargetCast.Features {
             };
             badge.SetSize(58f, 58f);
             badge.sortingOrder = 32000;
-            badge.tooltips = string.Empty;
+            badge.tooltips = _skillTargetTooltipText;
             badge.onClick.Set((EventCallback0)(() => { }));
-            badge.onRollOver.Add((EventCallback0)(() => {
-                if (!string.IsNullOrWhiteSpace(_skillTargetTooltipText)) {
-                    _skillTooltip ??= new LocalTooltip();
-                    _skillTooltip.Show(_skillTargetTooltipText, 28);
-                }
-            }));
-            badge.onRollOut.Add((EventCallback0)(() => _skillTooltip?.Hide()));
 
             var shadow = new GGraph { touchable = false };
             shadow.SetSize(58f, 58f);
@@ -200,9 +208,71 @@ namespace DirectTargetCast.Features {
             return Lang.Get("skill_aim_enemy");
         }
 
+        private static void SetNativeTooltip(GObject target, string text) {
+            if (target != null && !target.isDisposed && target.tooltips != text) target.tooltips = text;
+        }
+
+        private void ApplyNativeSkillTooltips(UIHandCardPanel view, string text) {
+            var container = view.com_Skill;
+            if (container != null && !container.isDisposed) {
+                if (!ReferenceEquals(_nativeSkillContainer, container)) {
+                    RestoreNativeSkillContainerTooltip();
+                    _nativeSkillContainer = container;
+                    _nativeSkillContainerOriginalTooltip = container.tooltips;
+                }
+                SetNativeTooltip(container, text);
+            }
+            var tip = view.com_Skill.image_Tip;
+            if (tip != null && !tip.isDisposed) {
+                if (!ReferenceEquals(_nativeSkillTipImage, tip)) {
+                    RestoreNativeSkillTipTooltip();
+                    _nativeSkillTipImage = tip;
+                    _nativeSkillTipOriginalTooltip = tip.tooltips;
+                }
+                SetNativeTooltip(tip, text);
+            }
+            var hover = view.com_Skill.image_Hover;
+            if (hover != null && !hover.isDisposed) {
+                if (!ReferenceEquals(_nativeSkillHoverImage, hover)) {
+                    RestoreNativeSkillHoverTooltip();
+                    _nativeSkillHoverImage = hover;
+                    _nativeSkillHoverOriginalTooltip = hover.tooltips;
+                }
+                SetNativeTooltip(hover, text);
+            }
+            if (_skillTargetBadge != null && !_skillTargetBadge.isDisposed && _skillTargetBadge.tooltips != text)
+                _skillTargetBadge.tooltips = text;
+        }
+
+        private void RestoreNativeSkillContainerTooltip() {
+            if (_nativeSkillContainer != null && !_nativeSkillContainer.isDisposed)
+                _nativeSkillContainer.tooltips = _nativeSkillContainerOriginalTooltip ?? string.Empty;
+            _nativeSkillContainer = null;
+            _nativeSkillContainerOriginalTooltip = null;
+        }
+
+        private void RestoreNativeSkillTipTooltip() {
+            if (_nativeSkillTipImage != null && !_nativeSkillTipImage.isDisposed)
+                _nativeSkillTipImage.tooltips = _nativeSkillTipOriginalTooltip ?? string.Empty;
+            _nativeSkillTipImage = null;
+            _nativeSkillTipOriginalTooltip = null;
+        }
+
+        private void RestoreNativeSkillHoverTooltip() {
+            if (_nativeSkillHoverImage != null && !_nativeSkillHoverImage.isDisposed)
+                _nativeSkillHoverImage.tooltips = _nativeSkillHoverOriginalTooltip ?? string.Empty;
+            _nativeSkillHoverImage = null;
+            _nativeSkillHoverOriginalTooltip = null;
+        }
+
+        private void RestoreNativeSkillTooltips() {
+            RestoreNativeSkillContainerTooltip();
+            RestoreNativeSkillTipTooltip();
+            RestoreNativeSkillHoverTooltip();
+        }
+
         private void RestoreSkillButtonVisual() {
-            _skillTooltip?.Dispose();
-            _skillTooltip = null;
+            RestoreNativeSkillTooltips();
             _skillTargetTooltipText = string.Empty;
             var badge = _skillTargetBadge;
             _skillTargetBadge = null;
