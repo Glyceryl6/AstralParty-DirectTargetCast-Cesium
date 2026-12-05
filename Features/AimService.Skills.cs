@@ -92,10 +92,10 @@ namespace DirectTargetCast.Features {
             _skillTargetIcon.color = Color.white;
             _skillTargetIcon.alpha = 1f;
             _skillTargetIcon.grayed = false;
-            _skillTargetTooltipText = SkillTargetTooltip(rule.Kind, room!.IsPVP());
+            _skillTargetTooltipText = SkillTargetTooltip(skill.skillId, rule.Kind, room!.IsPVP());
             if (GRoot.inst.hasModalWindow || GRoot.inst.modalWaiting || UIManager.inst.skill.isShowing)
                 _skillTooltip?.Hide();
-            else _skillTooltip?.Tick();
+            else _skillTooltip?.Tick(_skillTargetTooltipText);
             _skillTargetBadge.visible = true;
             _skillTargetBadge.touchable = true;
             _skillTargetBadge.opaque = true;
@@ -174,14 +174,26 @@ namespace DirectTargetCast.Features {
             icon.SetXY((58f - width) * .5f, (58f - height) * .5f);
         }
 
-        private static string SkillTargetTooltip(TargetKind kind, bool isPvp) {
-            if (kind == TargetKind.Player)
-                return GameSettings.GetDataForLanguage("Skill target: players", "スキル対象：プレイヤー", "技能目标：玩家", "技能目標：玩家", "스킬 대상: 플레이어");
+        private static string SkillTargetTooltip(int skillId, TargetKind kind, bool isPvp) {
+            // Presentation only: use the native selectors' actual team/self filters,
+            // not the current candidate count (which can be zero during cooldown).
+            switch (skillId) {
+                case 10701: case 10901: case 11201: case 11501:
+                case 12001: case 12501: case 12701:
+                    return GameSettings.GetDataForLanguage("Skill target: enemy players", "スキル対象：敵プレイヤー", "技能目标：敌方玩家", "技能目標：敵方玩家", "스킬 대상: 적 플레이어");
+            }
             if (kind == TargetKind.Monster)
                 return GameSettings.GetDataForLanguage("Skill target: monsters", "スキル対象：モンスター", "技能目标：怪物", "技能目標：怪物", "스킬 대상: 몬스터");
+            if (kind == TargetKind.Player) {
+                if (isPvp)
+                    return GameSettings.GetDataForLanguage("Skill target: players", "スキル対象：プレイヤー", "技能目标：玩家", "技能目標：玩家", "스킬 대상: 플레이어");
+                if (skillId == 12401 || skillId == 12402 || skillId == 30402)
+                    return GameSettings.GetDataForLanguage("Skill target: teammates", "スキル対象：味方", "技能目标：队友", "技能目標：隊友", "스킬 대상: 아군");
+                return GameSettings.GetDataForLanguage("Skill target: self or teammates", "スキル対象：自身または味方", "技能目标：自身 / 队友", "技能目標：自身 / 隊友", "스킬 대상: 자신 또는 아군");
+            }
             return isPvp
                 ? GameSettings.GetDataForLanguage("Skill target: enemy players", "スキル対象：敵プレイヤー", "技能目标：敌方玩家", "技能目標：敵方玩家", "스킬 대상: 적 플레이어")
-                : GameSettings.GetDataForLanguage("Skill target: enemies", "スキル対象：敵", "技能目标：敌方玩家或怪物", "技能目標：敵方玩家或怪物", "스킬 대상: 적 플레이어 또는 몬스터");
+                : GameSettings.GetDataForLanguage("Skill target: monsters or enemy players", "スキル対象：モンスターまたは敵プレイヤー", "技能目标：怪物 / 敌方玩家", "技能目標：怪物 / 敵方玩家", "스킬 대상: 몬스터 또는 적 플레이어");
         }
 
         private static string SkillAimPrompt(TargetKind kind) {

@@ -12,6 +12,10 @@ namespace DirectTargetCast.Features {
         private string _message = string.Empty;
         private bool _visible;
         private int _fontSize = 20;
+        private string? _measuredMessage;
+        private int _measuredFontSize;
+        private float _measuredRootWidth;
+        private float _measuredRootHeight;
 
         internal void Show(string message, int fontSize = 20) {
             if (string.IsNullOrWhiteSpace(message)) { Hide(); return; }
@@ -23,8 +27,12 @@ namespace DirectTargetCast.Features {
             Layout();
         }
 
-        internal void Tick() {
+        internal void Tick(string? message = null) {
             if (!_visible) return;
+            if (message != null) {
+                if (string.IsNullOrWhiteSpace(message)) { Hide(); return; }
+                _message = message;
+            }
             Ensure();
             Layout();
         }
@@ -90,25 +98,46 @@ namespace DirectTargetCast.Features {
             var owner = GRoot.inst;
             if (owner == null) return;
 
-            float width = Mathf.Clamp(_message.Length * _fontSize * .58f + 30f, 112f, 520f);
-            float height = Mathf.Max(40f, _fontSize + 20f);
-            _root.SetSize(width, height);
-            if (_outline != null && !_outline.isDisposed) _outline.DrawRoundRect(width, height,
-                new Color(.015f, .018f, .026f, .98f), new[] { 6f, 6f, 6f, 6f });
-            if (_background != null && !_background.isDisposed) {
-                _background.SetXY(2f, 2f);
-                _background.DrawRoundRect(width - 4f, height - 4f,
-                    new Color(.10f, .12f, .17f, .98f), new[] { 5f, 5f, 5f, 5f });
+            // Measure actual glyphs with FairyGUI, not a Latin-character width
+            // estimate. At 28px Chinese text was clipped before the target type.
+            if (_measuredMessage != _message || _measuredFontSize != _fontSize ||
+                _measuredRootWidth != owner.width || _measuredRootHeight != owner.height) {
+                TextFormat format = _label.textFormat;
+                format.size = _fontSize;
+                format.bold = true;
+                format.color = Color.white;
+                _label.textFormat = format;
+                _label.singleLine = true;
+                _label.autoSize = AutoSizeType.Both;
+                _label.text = _message;
+                float naturalWidth = _label.textWidth + 4f;
+                float maxWidth = Mathf.Max(32f, Mathf.Min(720f, owner.width - 8f));
+                float measuredWidth = Mathf.Min(maxWidth, Mathf.Max(112f, naturalWidth + 24f));
+                float labelWidth = Mathf.Max(8f, measuredWidth - 24f);
+                if (naturalWidth > labelWidth) {
+                    _label.singleLine = false;
+                    _label.autoSize = AutoSizeType.Height;
+                    _label.width = labelWidth;
+                }
+                float measuredHeight = Mathf.Max(_fontSize + 20f, _label.textHeight + 12f);
+                _label.autoSize = AutoSizeType.None;
+                _label.SetXY(12f, 3f);
+                _label.SetSize(labelWidth, measuredHeight - 6f);
+                _root.SetSize(measuredWidth, measuredHeight);
+                if (_outline != null && !_outline.isDisposed) _outline.DrawRoundRect(measuredWidth, measuredHeight,
+                    new Color(.015f, .018f, .026f, .98f), new[] { 6f, 6f, 6f, 6f });
+                if (_background != null && !_background.isDisposed) {
+                    _background.SetXY(2f, 2f);
+                    _background.DrawRoundRect(measuredWidth - 4f, measuredHeight - 4f,
+                        new Color(.10f, .12f, .17f, .98f), new[] { 5f, 5f, 5f, 5f });
+                }
+                _measuredMessage = _message;
+                _measuredFontSize = _fontSize;
+                _measuredRootWidth = owner.width;
+                _measuredRootHeight = owner.height;
             }
-            _label.text = _message;
-            _label.color = Color.white;
-            TextFormat format = _label.textFormat;
-            format.size = _fontSize;
-            format.bold = true;
-            format.color = Color.white;
-            _label.textFormat = format;
-            _label.SetXY(12f, 3f);
-            _label.SetSize(width - 24f, height - 6f);
+            float width = _root.width;
+            float height = _root.height;
 
             Vector2 point = owner.GlobalToLocal(Stage.inst.touchPosition);
             float x = point.x + 14f;
@@ -127,6 +156,7 @@ namespace DirectTargetCast.Features {
             _outline = null;
             _background = null;
             _label = null;
+            _measuredMessage = null;
             if (root != null && !root.isDisposed) {
                 try { root.RemoveFromParent(); root.Dispose(); } catch (Exception) { }
             }
