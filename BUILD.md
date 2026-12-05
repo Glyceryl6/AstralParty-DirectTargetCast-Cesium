@@ -153,3 +153,11 @@ dotnet build .\DirectTargetCast.csproj -c Release
 - `Features/AimService.Cards.cs` 移除单击手牌进入瞄准时额外调用的 `UIHandCard_Button_Card.DisplayCard()`。该方法会再次触发原版 `ZoomInCard()` 和移动补间，可能让卡牌在面板内出现不必要的跳动。单击瞄准直接沿用鼠标悬停时的卡牌状态；取消时仍调用原版 `ZoomOutCard()` 恢复手牌位置，施放请求及建筑放置请求不变。
 - 本次不修改卡牌效果、目标筛选、预计伤害/治疗计算、原版网络请求或技能操作流程。
 - 实机验收重点：技能徽标悬停文字在不同 UI 缩放下是否足够清晰；中文/英文/日文提示的固定文本是否为白色、目标名称红色、卡牌/技能名称绿色；单击效果牌和建筑牌后卡牌是否不再额外跳到屏幕角落，取消瞄准是否正常回到手牌位置。
+
+## 本地化资源
+
+`Resources/lang/` 中有 `zh_cn.json`、`zh_tw.json`、`en_us.json`、`ja_jp.json`、`ko_kr.json` 五种语言。采用 Minecraft 式的扁平 JSON 字典，键使用小写单词和下划线（例如 `skill_target_monster`、`target_use_action`）。`Build/Languages.targets` 在构建时将 JSON 原文编入 `CompiledLanguages.g.cs`，`Localization/Lang.cs` 使用已有 CesiumJson 解析，按 `GameSettings.languageType` 选择语言。缺失项依次回退到简体中文、英语、键名；无须额外 DLL，不依赖 HybridCLR 的 manifest resource stream。修改 JSON 后重新编译即可，运行时不需要额外安装语言文件，也不支持外部语言文件热重载。
+
+`Lang.Get(key)` 读取普通文本，`Lang.Format(key, ...)` 处理 `{0}`、`{1}` 等位置占位符，翻译时保持占位符的集合（允许调整顺序）。目标颜色标签仍由 C# 生成。`Lang.For(locale,key)` 供 SDK 的三语配置说明使用。游戏原生名字、Buff 描述和卡牌描述继续使用原版本地化；解析原版伤害描述的正则表达式、配置键、程序集元数据等不属于运行时译文。增加键时同步维护五份 JSON。
+
+检查：五份文件的键必须一致且值为非空字符串；格式模板在所有语言中使用相同的位置占位符。实机切换语言后检查技能徽标、快捷牌分组、目标提示、按键设置。较长文本由原生 FairyGUI 自动换行或缩放，不再使用只够容纳通用标题的固定宽度。

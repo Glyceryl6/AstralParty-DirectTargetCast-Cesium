@@ -81,3 +81,7 @@ Both shortcuts can also be changed in the game's native key-binding page.
 This source update targets CesiumLoader SDK 4.1.14. The delivery is an incremental source package and does not include a compiled DLL verified in-game. The custom pink skill badge tooltip size, red/green/white prompt colors, native hand-card single-click animation, panel state and hiding over FightWindow/LandShopWindow/RelicWindow, panel shortcut/config toggle, monster pre-selection drag behavior, estimated healing/damage values, red target rays and building previews still require in-game testing. Estimates are client-side previews based on the native card description and current target state; the server remains authoritative. Cards without a parseable numeric effect value do not display an estimate.
 
 Quick target casting is not enabled in PvP, tutorial, spectator, replay or unsupported solo modes.
+
+### Languages
+
+The mod's targeting instructions, quick-card categories, skill badge tooltips, impact previews and keyboard settings follow the game language (Simplified Chinese, Traditional Chinese, English, Japanese and Korean). The skill badge displays the actual target category, such as “Targets monsters” or “Targets teammates.” Native card, character and skill names still come from the game.
