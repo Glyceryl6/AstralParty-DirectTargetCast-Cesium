@@ -445,7 +445,9 @@ namespace DirectTargetCast.Features {
             _handAimLandRange = landRange;
             _handAimSn = _native.Sn;
             _handAimGuid = item.CardData.Guid;
-            item.DisplayCard();
+            // The click is raised from an already hovered hand card. Do not call
+            // DisplayCard() here: it starts the native zoom/move tween a second time.
+            // Keep the current hover pose and let the stock roll-out return it naturally.
             item.CardScope(false);
             _native.CloseCardPreview();
             _targeting.IgnoredUiObject = _cardPanel.Root;
