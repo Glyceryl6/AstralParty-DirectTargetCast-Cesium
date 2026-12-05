@@ -129,7 +129,7 @@ namespace DirectTargetCast.Features {
             badge.onRollOver.Add((EventCallback0)(() => {
                 if (!string.IsNullOrWhiteSpace(_skillTargetTooltipText)) {
                     _skillTooltip ??= new LocalTooltip();
-                    _skillTooltip.Show(_skillTargetTooltipText);
+                    _skillTooltip.Show(_skillTargetTooltipText, 28);
                 }
             }));
             badge.onRollOut.Add((EventCallback0)(() => _skillTooltip?.Hide()));

@@ -11,9 +11,11 @@ namespace DirectTargetCast.Features {
         private GTextField? _label;
         private string _message = string.Empty;
         private bool _visible;
+        private int _fontSize = 20;
 
-        internal void Show(string message) {
+        internal void Show(string message, int fontSize = 20) {
             if (string.IsNullOrWhiteSpace(message)) { Hide(); return; }
+            _fontSize = Mathf.Clamp(fontSize, 14, 34);
             Ensure();
             _message = message;
             _visible = true;
@@ -68,12 +70,12 @@ namespace DirectTargetCast.Features {
                 color = Color.white
             };
             TextFormat format = label.textFormat;
-            format.size = 20;
+            format.size = _fontSize;
             format.bold = true;
             format.color = Color.white;
             label.textFormat = format;
-            label.SetXY(12f, 4f);
-            label.SetSize(96f, 32f);
+            label.SetXY(12f, 3f);
+            label.SetSize(96f, Mathf.Max(24f, _fontSize + 10f));
             root.AddChild(label);
 
             owner.AddChild(root);
@@ -88,8 +90,8 @@ namespace DirectTargetCast.Features {
             var owner = GRoot.inst;
             if (owner == null) return;
 
-            float width = Mathf.Clamp(_message.Length * 20f + 28f, 112f, 420f);
-            const float height = 40f;
+            float width = Mathf.Clamp(_message.Length * _fontSize * .58f + 30f, 112f, 520f);
+            float height = Mathf.Max(40f, _fontSize + 20f);
             _root.SetSize(width, height);
             if (_outline != null && !_outline.isDisposed) _outline.DrawRoundRect(width, height,
                 new Color(.015f, .018f, .026f, .98f), new[] { 6f, 6f, 6f, 6f });
@@ -99,8 +101,14 @@ namespace DirectTargetCast.Features {
                     new Color(.10f, .12f, .17f, .98f), new[] { 5f, 5f, 5f, 5f });
             }
             _label.text = _message;
-            _label.SetXY(12f, 4f);
-            _label.SetSize(width - 24f, 32f);
+            _label.color = Color.white;
+            TextFormat format = _label.textFormat;
+            format.size = _fontSize;
+            format.bold = true;
+            format.color = Color.white;
+            _label.textFormat = format;
+            _label.SetXY(12f, 3f);
+            _label.SetSize(width - 24f, height - 6f);
 
             Vector2 point = owner.GlobalToLocal(Stage.inst.touchPosition);
             float x = point.x + 14f;

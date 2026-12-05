@@ -147,6 +147,9 @@ namespace DirectTargetCast.Features {
                 pos = end + 1;
                 // The local HUD is not a chat renderer. Do not allow nicknames to create
                 // hyperlinks, images or change the HUD layout/font resource.
+                // Target names are always rendered red by the outer target tag. Strip
+                // nickname color tags so an embedded nickname color cannot override it.
+                if (tag == "color") continue;
                 if (tag == "img") {
                     if (!closing) {
                         int close = nick.IndexOf("[/img]", pos, StringComparison.OrdinalIgnoreCase);
@@ -156,7 +159,7 @@ namespace DirectTargetCast.Features {
                 }
                 if (tag == "url" || tag == "align" || tag == "font") continue;
                 bool simple = tag == "b" || tag == "i" || tag == "u" || tag == "strike" || tag == "sup" || tag == "sub";
-                if (!simple && tag != "color" && tag != "size") {
+                if (!simple && tag != "size") {
                     AppendLiteral(result, nick.Substring(begin, end - begin + 1), ref hasText);
                     continue;
                 }
@@ -169,10 +172,7 @@ namespace DirectTargetCast.Features {
                     continue;
                 }
                 string? opening = simple && equals < 0 ? "[" + tag + "]" : null;
-                if (tag == "color") {
-                    string? color = SafeColors(attr);
-                    if (color != null) opening = "[color=" + color + "]";
-                } else if (tag == "size" && int.TryParse(attr, out int size)) {
+                if (tag == "size" && int.TryParse(attr, out int size)) {
                     // Preserve sensible font-size styling, but not a size that makes the
                     // entire target unreadable or forces the stock HUD to shrink severely.
                     int normal = Math.Max(1, _label!.textFormat.size);
@@ -191,22 +191,6 @@ namespace DirectTargetCast.Features {
         private void AppendLiteral(StringBuilder result, string text, ref bool hasText) {
             if (!string.IsNullOrWhiteSpace(text)) hasText = true;
             result.Append(PlainName(text));
-        }
-        private static string? SafeColors(string value) {
-            // The game's HtmlParser supports 1–4 comma-separated colors. Its 8-digit
-            // notation is ARGB; normalize to opaque RGB to keep nicknames legible.
-            string[] colors = value.Split(',');
-            if (colors.Length < 1 || colors.Length > 4) return null;
-            for (int i = 0; i < colors.Length; i++) {
-                string c = colors[i].Trim();
-                if ((c.Length != 7 && c.Length != 9) || c[0] != '#') return null;
-                for (int j = 1; j < c.Length; j++) {
-                    char h = c[j];
-                    if (!(h >= '0' && h <= '9') && !(h >= 'a' && h <= 'f') && !(h >= 'A' && h <= 'F')) return null;
-                }
-                colors[i] = c.Length == 9 ? "#" + c.Substring(3) : c;
-            }
-            return string.Join(",", colors);
         }
         private bool EnsurePreview() {
             var root = GRoot.inst;
@@ -234,6 +218,12 @@ namespace DirectTargetCast.Features {
             // Exactly the same package text object, background, layout, font and relations as stock.
             // Explicitly enable UBB, which BattlePlayerMarkMessage also uses in the game.
             _label.UBBEnabled = true;
+            // The stock mark preview may carry a tinted base text color. Reset it so
+            // untagged copy remains white; target/action names use their own UBB colors.
+            _label.color = Color.white;
+            var baseLabelFormat = _label.textFormat;
+            baseLabelFormat.color = Color.white;
+            _label.textFormat = baseLabelFormat;
             _statusLabel = new GTextField {
                 name = "DirectTargetCastUnavailable",
                 touchable = false,
@@ -275,9 +265,12 @@ namespace DirectTargetCast.Features {
         }
         private void Show(string text, Vector2? aimPoint, bool showMonsterInfo, bool unavailable, string? impactText) {
             var root = GRoot.inst;
-            if (_lastText != text) {
-                _label!.text = text;
-                _lastText = text;
+            // Explicitly color the complete sentence white. The nested target and
+            // action tags override only their own names, never the surrounding copy.
+            string displayText = "[color=#FFFFFF]" + text + "[/color]";
+            if (_lastText != displayText) {
+                _label!.text = displayText;
+                _lastText = displayText;
             }
 
             // Put the original monster row inside the original rounded preview component.
