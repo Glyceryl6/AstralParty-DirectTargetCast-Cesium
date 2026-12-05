@@ -1,4 +1,4 @@
-# 构建与维护 / DirectTargetCast 1.5.1
+# 构建与维护 / DirectTargetCast 1.5.2
 
 ## 构建
 
@@ -171,3 +171,13 @@ dotnet build .\DirectTargetCast.csproj -c Release
 ## v1.5.1 原版技能目标提示
 
 技能目标文字通过 `Lang.Get` 从 `Resources/lang/*.json` 读取。`AimService.Skills` 将该文字同步写入原版 `UIHandCard_Com_Skill` 容器、`image_Tip`、`image_Hover` 以及 Mod 徽标自身的 `GObject.tooltips`。设置新文字前保存原始 tooltip，离开适配技能或销毁徽标时恢复，避免把 Mod 文本残留在原版 UI 上。
+
+
+## v1.5.2 怪物拖放与预选列表独立开关
+
+- 新增 `cards.drag.monster_direct.enabled`，默认 `true`。仅控制原版手牌物理拖动时，是否允许通过卡图/鼠标命中地图上的怪物；关闭后不会直接命中地图怪物，但混合目标卡仍可直接命中合法玩家。此开关不影响快捷效果牌面板、手牌单击瞄准或技能瞄准。
+- 新增 `cards.drag.monster_preselect.enabled`，默认 `true`。仅控制怪物目标效果牌物理拖动时，是否通过 `CardScope(true)` 显示原版 `BattlePreMonsterWindow`，并允许拖到列表具体怪物行直接提交。关闭后立即关闭该预览，避免它拦截地图射线或拖放。
+- 两项设置互相独立：直接地图拖放关闭、预选列表开启时，只能通过列表行直接选择怪物；直接地图拖放开启、预选列表关闭时，地图目标仍可直接命中；两项均关闭时，怪物目标拖放回退到原版 `BattleSelectMonsterWindow`。玩家目标、地块和建筑牌的拖动规则不变。
+- `AimService.Configure` 在两项设置运行时发生变化时，安全取消当前 Mod 接管的怪物拖动并恢复原版拖动流程，避免一次拖动跨越两种目标模式。
+- `Targeting.DetectCardHit/DetectCard` 增加仅供物理手牌拖动使用的 `allowMonster` 参数；关闭时直接忽略地图怪物命中，但保留混合目标卡对玩家的命中。其他调用默认允许怪物，因而快捷面板和单击瞄准行为不变。
+- 新增两项设置的简体中文、繁体中文、英语、日语、韩语说明。

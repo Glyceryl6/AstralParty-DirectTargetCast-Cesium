@@ -1,6 +1,6 @@
 # DirectTargetCast — 效果牌与技能指向施放
 
-**版本：1.5.1**
+**版本：1.5.2**
 
 **Mod ID：** `DirectTargetCast`  
 **SDK：** CesiumLoader 4.1.14
@@ -43,7 +43,7 @@
 
 ### 原版手牌拖动
 
-原版手牌拖动仍然保留。已适配的玩家、怪物、地块及建筑卡牌可以使用原有拖动指向流程；拖动怪物时继续显示怪物属性与 Buff 预览。对会显示 `BattlePreMonsterWindow` 的怪物效果牌，拖动期间会保留该预选窗口：拖到窗口内具体怪物条目并松开时直接对该怪物使用；拖到窗口以外时仍按原版流程打开 `BattleSelectMonsterWindow`，而地图上的直接瞄准怪物方式保持不变。
+原版手牌拖动仍然保留。已适配的玩家、怪物、地块及建筑卡牌可以使用原有拖动指向流程；拖动怪物时继续显示怪物属性与 Buff 预览。怪物地图直接拖放与 `BattlePreMonsterWindow` 预选列表分别由 `cards.drag.monster_direct.enabled` 和 `cards.drag.monster_preselect.enabled` 控制，互不依赖：关闭地图直接拖放后，仍可将卡牌拖到预选列表中的具体怪物条目；关闭预选列表后，仍可直接瞄准地图怪物；两项都关闭时，怪物目标交给原版 `BattleSelectMonsterWindow` 选择。
 
 ## 目标识别
 
@@ -66,8 +66,10 @@ AstralParty_ModLoader/mods/DirectTargetCast/config.json
 - `skills.shortcut`：技能瞄准快捷键，默认 `G`。
 - `cards.panel.enabled`：是否显示快捷效果牌面板，默认 `true`。关闭后仍保留原版手牌的指向施放功能。
 - `cards.panel.toggleShortcut`：快捷手牌栏展开/收起快捷键，默认 `F8`。
+- `cards.drag.monster_direct.enabled`：允许拖动手牌直接瞄准地图上的怪物，默认 `true`。
+- `cards.drag.monster_preselect.enabled`：拖动怪物目标牌时显示原版怪物预选列表，默认 `true`。
 
-两个快捷键都可通过游戏原版按键设置页面修改。
+怪物拖放建议：怪物密集、容易误选时，可以关闭 `cards.drag.monster_direct.enabled`，同时保留 `cards.drag.monster_preselect.enabled`，改为从预选列表中准确选择。若两项都关闭，释放到怪物区域时会回退到原版怪物选择窗口。两项设置只影响原版手牌的物理拖动，不影响快捷效果牌面板和单击瞄准。两个快捷键都可通过游戏原版按键设置页面修改。
 
 ## 安装
 

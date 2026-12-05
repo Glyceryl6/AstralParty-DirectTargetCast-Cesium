@@ -1,6 +1,6 @@
 # DirectTargetCast — Direct Target Casting for Cards and Skills
 
-**Version:** 1.5.1
+**Version:** 1.5.2
 
 **Mod ID:** `DirectTargetCast`  
 **SDK:** CesiumLoader 4.1.14
@@ -43,7 +43,7 @@ Directly aim at valid targets instead of opening the original target-selection w
 
 ### Original hand-card dragging
 
-The original hand-card drag flow remains available. Supported player, monster, tile and building cards can still use the existing drag-to-target behavior. Monster information and Buff previews remain available during physical card dragging. For monster effect cards that open `BattlePreMonsterWindow`, the pre-selection window stays visible during the drag: dropping on a monster row uses that monster directly; dropping outside the preview window keeps the original `BattleSelectMonsterWindow` flow. Direct aiming at monsters on the map remains unchanged.
+The original hand-card drag flow remains available. Supported player, monster, tile and building cards can still use the existing drag-to-target behavior. Monster information and Buff previews remain available during physical card dragging. Direct map targeting of monsters and the native `BattlePreMonsterWindow` pre-selection list have independent settings: `cards.drag.monster_direct.enabled` controls map-based monster drops, while `cards.drag.monster_preselect.enabled` controls whether the pre-selection list appears during dragging. Either can remain enabled without the other. If both are disabled, monster selection falls back to the native `BattleSelectMonsterWindow`.
 
 ## Target rules
 
@@ -66,8 +66,10 @@ AstralParty_ModLoader/mods/DirectTargetCast/config.json
 - `skills.shortcut`: skill-aim shortcut; defaults to `G`.
 - `cards.panel.enabled`: show the quick-card panel; defaults to `true`. Disabling it does not disable native hand-card targeting.
 - `cards.panel.toggleShortcut`: quick-card panel expand/collapse shortcut; defaults to `F8`.
+- `cards.drag.monster_direct.enabled`: allow dragging a hand card directly onto a monster on the map; defaults to `true`.
+- `cards.drag.monster_preselect.enabled`: show the native monster pre-selection list while dragging a monster-target card; defaults to `true`.
 
-Both shortcuts can also be changed in the game's native key-binding page.
+For dense monster groups, disable `cards.drag.monster_direct.enabled` and leave `cards.drag.monster_preselect.enabled` enabled to choose a specific monster from the list. If both are disabled, dropping on a monster falls back to the native monster-selection window. These settings affect physical hand-card dragging only; the quick-card panel and click-to-aim are unchanged. Both shortcuts can also be changed in the game's native key-binding page.
 
 ## Installation
 
