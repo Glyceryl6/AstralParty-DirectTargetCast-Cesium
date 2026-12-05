@@ -338,6 +338,7 @@ namespace DirectTargetCast.Features {
             ClearSkillAim();
             CancelCardAim();
             ClearQuickCardSelection();
+            ClearHandCardAim();
             var allowed = _native.SkillTargets(skill);
             if (!SkillReady(skill, true) || allowed == null || allowed.Count == 0) return;
             _aimSkill = skill;

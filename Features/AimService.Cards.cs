@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using Core;
 using Core.Mark;
 using Core.Unit;
@@ -36,6 +37,8 @@ namespace DirectTargetCast.Features {
         private bool _handAimTouchBound;
         private int _handAimStartFrame = -1;
         private int _lastDragEndFrame = -1;
+        private static readonly FieldInfo? HandSlotPosition = typeof(UIHandCard_Button_Card).GetField(
+            "CustomPosition", BindingFlags.Instance | BindingFlags.NonPublic);
         private Card? _panelAction;
         private long _panelSn;
         private int _panelGuid;
@@ -365,18 +368,18 @@ namespace DirectTargetCast.Features {
         private void ClearQuickCardSelection() {
             var item = _panelCard;
             bool wasAiming = _panelAim;
+            bool ownedAim = _panelAim || _panelSelfConfirm || item != null;
             _panelCard = null; _panelAction = null; _panelSn = 0; _panelGuid = 0;
             _panelKind = QuickCardKind.Unsupported; _panelTargetKind = TargetKind.Player;
             _panelBuilding = false; _panelLandRange = -1; _panelAim = false; _panelSelfConfirm = false;
             if (wasAiming && item != null && !item.isDisposed) {
                 try { item.CardScope(false); } catch (Exception) { }
             }
-            _targeting.Clear(); _preview.Hide(); _cardLine.Hide(); ClearBuildingPreview();
+            if (ownedAim) { _targeting.Clear(); _preview.Hide(); _cardLine.Hide(); ClearBuildingPreview(); }
         }
 
         private void ClearQuickCardPanel(bool preserveExpanded = false) {
             ClearQuickCardSelection();
-            _cardLine.Hide();
             _cardPanel.Clear(preserveExpanded);
             _targeting.IgnoredUiObject = null;
             if (_panelTouchBound) {
@@ -445,16 +448,48 @@ namespace DirectTargetCast.Features {
             _handAimLandRange = landRange;
             _handAimSn = _native.Sn;
             _handAimGuid = item.CardData.Guid;
-            // The click is raised from an already hovered hand card. Do not call
-            // DisplayCard() here: it starts the native zoom/move tween a second time.
-            // Keep the current hover pose and let the stock roll-out return it naturally.
-            item.CardScope(false);
+            // UpdateCardList calls RendererCard/ZoomOutCard before assigning the new
+            // CustomPosition. A pooled card can therefore still have an XY tween to
+            // an old/default slot. Settle only the selected card at its current native
+            // slot, rather than stacking another hover tween on top of it.
+            if (!SettleHandCard(item)) item.CardScope(false);
             _native.CloseCardPreview();
             _targeting.IgnoredUiObject = _cardPanel.Root;
             _handAimStartFrame = Time.frameCount;
             Stage.inst.onTouchEnd.AddCapture(OnHandCardAimTouchEnd);
             _handAimTouchBound = true;
             UpdateHandCardClickAim();
+        }
+
+        private static void StopHandCardMotion(UIHandCard_Button_Card item) {
+            GTween.Kill(item, TweenPropType.XY, false);
+            GTween.Kill(item, TweenPropType.Rotation, false);
+        }
+
+        private static bool SettleHandCard(UIHandCard_Button_Card item) {
+            // Optional private field: if the game changes it, leave the normal hover
+            // animation alone. Never move a recycled or still-unlaid-out card to (0,0).
+            Vector2 slot;
+            try {
+                if (item.IsRelease || item.parent == null || !item.onStage ||
+                    !(HandSlotPosition?.GetValue(item) is Vector2 position) ||
+                    float.IsNaN(position.x) || float.IsNaN(position.y) ||
+                    float.IsInfinity(position.x) || float.IsInfinity(position.y) ||
+                    position.sqrMagnitude < 1f || position.y <= 0f) return false;
+                slot = position;
+            } catch (Exception) { return false; }
+            StopHandCardMotion(item);
+            item.ZoomOutCard(); // Restore the stock scale/rotation, scope and card info.
+            // ZoomOutCard creates two more tweens. Apply their final pose immediately;
+            // a click-to-aim operation should not send the card flying across the screen.
+            StopHandCardMotion(item);
+            item.SetXY(slot.x, slot.y);
+            item.rotation = item.CustomRotation;
+            // PlayTransition normally releases this hover lock in its completion
+            // callback. We have completed the native layout pose in its place.
+            item.onRollOver.Release();
+            item.InvalidateBatchingState();
+            return true;
         }
 
         private bool IsSameHandCardAction() {
@@ -570,9 +605,7 @@ namespace DirectTargetCast.Features {
             bool moved = false;
             try {
                 item.CardScope(false);
-                item.ZoomOutCard();
-                item.onRollOver.Release();
-                item.onRollOut.Release();
+                StopHandCardMotion(item);
                 ClearHandCardAim(restoreCard: false);
                 ClearBuildingPreview();
                 _attempted = sn;
@@ -606,9 +639,7 @@ namespace DirectTargetCast.Features {
             bool moved = false;
             try {
                 item.CardScope(false);
-                item.ZoomOutCard();
-                item.onRollOver.Release();
-                item.onRollOut.Release();
+                StopHandCardMotion(item);
                 ClearHandCardAim(restoreCard: false);
                 _attempted = sn;
                 MarkInputConsume.Consume();
@@ -630,23 +661,23 @@ namespace DirectTargetCast.Features {
 
         private void ClearHandCardAim(bool restoreCard = true) {
             var item = _handAimCard;
+            int guid = _handAimGuid;
+            bool ownedAim = item != null || _handAimTouchBound;
             _handAimCard = null; _handAimAction = null; _handAimSn = 0; _handAimGuid = 0; _handAimStartFrame = -1;
             _handAimBuilding = false; _handAimLandRange = -1;
             if (_handAimTouchBound) {
                 Stage.inst.onTouchEnd.RemoveCapture(OnHandCardAimTouchEnd);
                 _handAimTouchBound = false;
             }
+            if (!ownedAim) return;
             _cardLine.Hide();
             _targeting.Clear();
             _preview.Hide();
             ClearBuildingPreview();
-            if (restoreCard && item != null && !item.isDisposed) {
-                try {
-                    item.CardScope(false);
-                    item.ZoomOutCard();
-                    item.onRollOver.Release();
-                    item.onRollOut.Release();
-                } catch (Exception) { }
+            if (restoreCard && item != null && !item.isDisposed && !item.IsRelease &&
+                item.CardData != null && item.CardData.Guid == guid && item.onStage) {
+                // No extra ZoomOutCard on cancel: native roll-out already restores it.
+                try { item.CardScope(false); } catch (Exception) { }
             }
         }
 

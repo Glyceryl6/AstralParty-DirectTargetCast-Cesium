@@ -59,6 +59,7 @@ namespace DirectTargetCast.Features {
             SdkLog.Warn("DirectTargetCast", "效果牌快捷施放已暂停，请手动操作：" + ex.Message);
             // A retained drag-end callback must stay locked until dispatch has finished.
             CancelCardAim(resumeNativeDrag: true);
+            ClearHandCardAim();
         }
         private void FailSkill(Exception ex) {
             _skillFault = true;
