@@ -18,7 +18,7 @@ namespace DirectTargetCast {
         private bool _settingsFault;
         private bool _configWarned;
         public override string Name => "DirectTargetCast";
-        public override string Version => "1.4.6";
+        public override string Version => "1.4.7";
         public override string Author => "Glyceryl6";
         public override string Description => "效果牌与技能指向施放，支持建筑牌手牌单击瞄准。";
 
