@@ -1,6 +1,6 @@
 # DirectTargetCast — Direct Target Casting for Cards and Skills
 
-**Version:** 1.4.5
+**Version:** 1.4.6
 
 **Mod ID:** `DirectTargetCast`  
 **SDK:** CesiumLoader 4.1.14
@@ -14,8 +14,8 @@ Directly aim at valid targets instead of opening the original target-selection w
 - For supported single-target skills, click the original **Use Skill** button to enter aim mode, then click a valid target. You can also hold the button, drag to a target and release.
 - Reuses the original marker line and target highlights. Releasing without a valid target cancels the aim instead of opening the native selection window.
 - A separate circular target badge appears to the left of the original button: the native healing icon for player targets and the native attack icon for monster/enemy targets. PvP always uses the attack icon.
-- The badge keeps its custom-drawn circle and shadow, with deep pink `#ff2c91`, a black outline and an opaque icon. The native mark-HUD icon keeps its original aspect ratio.
-- Hovering the badge shows the current skill target type (players, monsters or enemies) using a local tooltip that does not depend on the game's global tooltip configuration. It does not trigger a skill and is not covered or dimmed by the cooldown overlay.
+- The badge keeps its custom-drawn circle and shadow, with deep pink `#ff2c91`, an approximately 1 mm black outline and an opaque icon. The native mark-HUD icon keeps its original aspect ratio.
+- Hovering the badge shows the current skill target type (players, monsters or enemies) using an enlarged local tooltip that does not depend on the game's global tooltip configuration. It does not trigger a skill and is not covered or dimmed by the cooldown overlay.
 - Unsupported, multi-target or unavailable skills keep the original behavior.
 - The default shortcut is `G`; it can be changed in the game's native key-binding settings.
 
@@ -36,7 +36,8 @@ Directly aim at valid targets instead of opening the original target-selection w
 - When no target is selected, a clear left-click instruction appears near the pointer. Clicking a non-target area cancels the current aim. Selecting another card replaces the previous selection.
 - Panel aiming shows only the target/card prompt; it does not show the monster information panel used during physical card dragging.
 - The panel is temporarily hidden by `FightWindow`, `LandShopWindow`, `RelicWindow`, card-selection windows and skill cut-ins; its expanded state is restored when the window closes. Press `F8` to expand/collapse the panel (rebindable in the native key settings).
-- In the original hand, a player/monster-target effect card can also be clicked without dragging to enter aim mode. Left-click a valid target to use it; invalid targets show a red highlight and ray. Clicking empty space cancels. This click mode does not apply to tile or building cards.
+- In the original hand, a player/monster-target effect card can also be clicked without dragging to enter aim mode. Left-click a valid target to use it; invalid targets show a red highlight and ray. Clicking empty space cancels.
+- Building cards also support native hand-card single-click aim: click a building card, move the aim line to an empty valid building tile, then left-click the tile to place the building immediately. Valid tiles show the native tile highlight and building preview; invalid tiles stay red and do not submit. Clicking outside a tile cancels. Native drag placement remains unchanged.
 - When aiming at a teammate or monster, an estimated healing/damage value appears below the target prompt. This works both for physical hand-card dragging and the quick panel. Monster damage includes the current effects of Ninja Throwing Darts, Piercing Gun, Mark, Reverse Scale, Fragile Core, Ashes and Stabilization Core.
 
 ### Original hand-card dragging

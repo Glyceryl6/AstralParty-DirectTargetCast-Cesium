@@ -1,4 +1,4 @@
-# 构建与维护 / DirectTargetCast 1.4.5
+# 构建与维护 / DirectTargetCast 1.4.6
 
 ## 构建
 
@@ -134,3 +134,14 @@ dotnet build .\DirectTargetCast.csproj -c Release
 - 原版手牌拖动的普通地块效果牌及建筑牌使用 `DetectPanelLand` 返回候选地块与合法状态；合法建筑位置显示原版建筑预览，提示文本显示地块名称，松开后提交原版地块/建筑请求。非法地块显示红色高亮与「不可用」，释放时回退原版选择流程。检测时允许原版 `BattleLandTipWindow` 覆盖在地块上，避免地块名称提示出现后反而挡住地块命中。
 - 修复快捷面板 `Rebuild` 中卡牌动作绑定变量，确保每个卡牌条目持有对应 `CardAction`。
 - 需要实机验证：FightWindow/LandShopWindow/RelicWindow 显隐、F8 冲突检测、单击卡牌后移动鼠标、左侧玩家行/地图怪物命中、非法目标红色射线、建筑地块名称与放置。
+
+
+## v1.4.6 技能徽标与建筑牌单击瞄准
+
+- `Features/AimService.Skills.cs` 保留自绘技能徽标结构，只将黑色外圈加厚：外圈占满 58×58 UI 单位，粉色内圆缩至 50×50，形成约 4 UI 单位的黑色描边（约 1 mm 的视觉厚度）。图标、底色、阴影及点击行为不变。
+- `Features/LocalTooltip.cs` 将本地提示文字字号从 18 提高到 20，并相应增加提示框高度与宽度估算，技能目标类型提示与卡牌名称提示使用同一字号。
+- `Features/AimService.Cards.cs` 扩展原版手牌 `onClick` 捕获：除原有单目标玩家/怪物效果牌外，识别 `CardType.Build` 且动作继承 `Card_Building` 的建筑牌。单击建筑牌后保留卡牌抬起状态并创建指向射线；通过 `Targeting.DetectPanelLand` 检测地块，要求 `LandBuildingManager` 确认地块有可用空建筑位，复用 `Card_Building.ShowLandBuildingPreview` 显示预览。再次左键点击合法地块时，按原版 `CardLogic.RequestUseEffectCardC2S` 参数提交地块 ID 与可用建筑 ID 列表；无效地块保持红色提示，点击非地块区域取消。
+- 建筑牌的单击瞄准不改变原版拖动放置、快捷面板放置及普通地块效果牌流程；自身/队友/怪物目标卡牌原有点击瞄准行为保持不变。
+- 新增实机验收重点：建筑牌单击后射线是否出现；合法空位是否高亮并显示预览；无效/占用地块是否保持红色且不提交；点击空白区域是否取消；提交后手牌和建筑预览是否正确清理。
+
+本次仍需使用当前游戏版本的 SDK 与游戏引用程序集编译，并进入游戏验证 UI 单位对应的描边视觉厚度及建筑牌实际放置请求。
