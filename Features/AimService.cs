@@ -71,7 +71,7 @@ namespace DirectTargetCast.Features {
             // another scene layer. Preserve its expanded preference while detaching UI.
             ClearCards(preservePanelExpanded: true);
             _cardLine.Dispose(); _cardVisual.Dispose(); RemoveSkillHooks(restoreVisual: !preserveSkillVisual);
-            ClearSkillAim(); _preview.Dispose(); _attachedView = null;
+            ClearSkillAim(); _targeting.DisposeLandVisual(); _preview.Dispose(); _attachedView = null;
         }
         public void Dispose() {
             if (_disposed) return;

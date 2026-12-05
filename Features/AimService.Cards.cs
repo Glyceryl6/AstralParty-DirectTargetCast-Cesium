@@ -26,6 +26,9 @@ namespace DirectTargetCast.Features {
         private bool _dragHasHandBounds, _dragVisualStarted;
         private Card_Building? _buildingPreviewCard;
         private LandBuilding? _buildingPreviewLand;
+        private LandBuilding? _shownBuildingPreview;
+        private bool _buildingPreviewLoading;
+        private int _buildingPreviewGeneration;
         private UIHandCard_Button_Card? _panelCard;
         private UIHandCard_Button_Card? _handAimCard;
         private Card? _handAimAction;
@@ -744,6 +747,7 @@ namespace DirectTargetCast.Features {
                 if (!InHand(Stage.inst.touchPosition))
                     land = _targeting.DetectPanelLand(_native, range, building, true, out landValid);
                 if (land == null) {
+                    _targeting.Clear();
                     _preview.ShowInstruction(LandAimPrompt(building));
                     ClearBuildingPreview();
                 } else {
@@ -842,20 +846,57 @@ namespace DirectTargetCast.Features {
                     if (candidate != null && !candidate.HasBuilding()) slot = candidate;
                 }
             }
-            if (ReferenceEquals(action, _buildingPreviewCard) && ReferenceEquals(slot, _buildingPreviewLand)) return;
-            ClearBuildingPreview();
-            if (action == null || slot == null) return;
+            if (ReferenceEquals(action, _buildingPreviewCard) && slot == _buildingPreviewLand) return;
             _buildingPreviewCard = action;
             _buildingPreviewLand = slot;
-            action.ShowLandBuildingPreview(slot);
+            ++_buildingPreviewGeneration;
+            HideShownBuildingPreview();
+            if (!_buildingPreviewLoading && action != null && slot != null) RefreshBuildingPreview();
+        }
+
+        private async void RefreshBuildingPreview() {
+            _buildingPreviewLoading = true;
+            try {
+                // The stock ShowLandBuildingPreview wrapper is fire-and-forget.
+                // Await its underlying method so a late asset load cannot leave a
+                // ghost on the previous land or create several previews on one slot.
+                while (_buildingPreviewCard != null && _buildingPreviewLand != null) {
+                    var action = _buildingPreviewCard;
+                    var slot = _buildingPreviewLand;
+                    int generation = _buildingPreviewGeneration;
+                    var config = action.GetBuildingInfoConfigure();
+                    if (config == null || slot.HasBuilding()) break;
+                    try { await slot.ShowBuildingPreview(config.Id); }
+                    catch (Exception ex) {
+                        try { if (slot != null) slot.HideBuildingPreview(); } catch (Exception) { }
+                        SdkLog.Warn("DirectTargetCast", "建筑预览资源暂不可用：" + ex.Message);
+                        if (generation == _buildingPreviewGeneration) break;
+                        continue;
+                    }
+                    if (slot != null && generation == _buildingPreviewGeneration && slot == _buildingPreviewLand) {
+                        _shownBuildingPreview = slot;
+                        break;
+                    }
+                    // Selection changed or ended while loading. Release this stale
+                    // model, then load only the most recent requested target.
+                    try { if (slot != null) slot.HideBuildingPreview(); } catch (Exception) { }
+                }
+            } catch (Exception ex) {
+                SdkLog.Warn("DirectTargetCast", "建筑预览暂不可用，不影响施放：" + ex.Message);
+            } finally { _buildingPreviewLoading = false; }
+        }
+
+        private void HideShownBuildingPreview() {
+            var slot = _shownBuildingPreview;
+            _shownBuildingPreview = null;
+            try { if (slot != null) slot.HideBuildingPreview(); } catch (Exception) { }
         }
 
         private void ClearBuildingPreview() {
-            var action = _buildingPreviewCard;
-            var land = _buildingPreviewLand;
+            if (_buildingPreviewCard != null || _buildingPreviewLand != null) ++_buildingPreviewGeneration;
             _buildingPreviewCard = null;
             _buildingPreviewLand = null;
-            try { if (action != null && land != null) action.HideLandBuildingPreview(land); } catch (Exception) { }
+            HideShownBuildingPreview();
         }
 
         private bool TryGetBuildingIds(UnitLand land, out List<int>? buildingIds) {

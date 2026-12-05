@@ -20,16 +20,12 @@ namespace DirectTargetCast.Features {
     internal sealed class Targeting {
         private static readonly Color InvalidColor = new Color(1f, .16f, .18f, 1f);
         private static readonly Color StockOutlineColor = new Color(1.7411011f, .6051623f, 0f, 1f);
-        private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
 
         private UIBattleInfo_Button_PlayerInfo? _row;
         private CharacterAnimator? _actor;
         private bool _oldRow, _oldActor, _hoverValid;
         private Color _oldRowColor;
-        private UnitLand? _land;
-        private PlatformFrame? _landFrame;
-        private Renderer? _landRenderer;
-        private MaterialPropertyBlock? _landSavedBlock, _landRedBlock;
+        private readonly LandAimVisual _landVisual = new LandAimVisual();
         private readonly int _mask = LayerMask.GetMask("Character", "MapLand");
         private readonly int _landMask = LayerMask.GetMask("MapLand");
         private readonly Vector2[] _corners = new Vector2[4];
@@ -219,12 +215,16 @@ namespace DirectTargetCast.Features {
 
             UnitLand? land = null;
             var ray = BattleSceneController.inst.mainCamera.ScreenPointToRay(mouse);
+            // Resolve a preview or occupied building collider to its own land.
+            // Keep the stock single-ray Unity binding (no new RaycastAll dependency).
             if (Physics.Raycast(ray, out RaycastHit info, 999f, _landMask)) {
-                land = info.collider.GetComponentInParent(typeof(UnitLand)) as UnitLand;
+                var frame = info.collider.GetComponentInParent(typeof(PlatformFrame)) as PlatformFrame;
+                if (frame != null) land = frame.GetComponentInParent<UnitLand>();
                 if (land == null) {
-                    var frame = info.collider.GetComponentInParent(typeof(PlatformFrame)) as PlatformFrame;
-                    if (frame != null) land = frame.GetComponentInParent<UnitLand>();
+                    var slot = info.collider.GetComponentInParent(typeof(LandBuilding)) as LandBuilding;
+                    if (slot != null) land = slot.land;
                 }
+                if (land == null) land = info.collider.GetComponentInParent(typeof(UnitLand)) as UnitLand;
             }
             if (land == null) return null;
 
@@ -237,53 +237,19 @@ namespace DirectTargetCast.Features {
                 if (!SimpleSingletonProvider<LandBuildingManager>.hasInstance) valid = false;
                 else {
                     var manager = SimpleSingletonProvider<LandBuildingManager>.inst;
-                    var slot = manager.GetLandBuildingByLandId(land.Id);
-                    valid = manager.CheckLandBuilding(land.Id) && slot != null && !slot.HasBuilding();
+                    valid = manager.CheckLandBuilding(land.Id);
+                    if (valid) {
+                        var slot = manager.GetLandBuildingByLandId(land.Id);
+                        valid = slot != null && !slot.HasBuilding();
+                    }
                 }
             }
             return land;
         }
 
-        private void SetLandHover(UnitLand? land, bool valid) {
-            if (ReferenceEquals(land, _land) && _landInvalid == !valid) return;
-            ClearLandHover();
-            if (land == null) return;
-            var frame = land.transform.GetComponentInChildren<PlatformFrame>();
-            if (frame == null) return;
-            _land = land;
-            _landFrame = frame;
-            _landInvalid = !valid;
-            frame.OnMarkHoverEnter();
-            if (!valid) ApplyLandInvalidColor();
-        }
-
-        private bool _landInvalid;
-        private void ApplyLandInvalidColor() {
-            var frame = _landFrame;
-            if (frame == null || frame.Stamp == null) return;
-            var renderer = frame.Stamp.GetComponent<Renderer>();
-            if (renderer == null) return;
-            if (!ReferenceEquals(renderer, _landRenderer)) {
-                _landRenderer = renderer;
-                _landSavedBlock = new MaterialPropertyBlock();
-                _landRedBlock = new MaterialPropertyBlock();
-                renderer.GetPropertyBlock(_landSavedBlock);
-                renderer.GetPropertyBlock(_landRedBlock);
-            }
-            _landRedBlock!.SetColor(EmissionColorId, InvalidColor);
-            _landRedBlock.SetColor(Shader.PropertyToID("_Color"), InvalidColor);
-            renderer.SetPropertyBlock(_landRedBlock);
-        }
-
-        private void ClearLandHover() {
-            var frame = _landFrame;
-            var renderer = _landRenderer;
-            var saved = _landSavedBlock;
-            _land = null; _landFrame = null; _landRenderer = null;
-            _landSavedBlock = null; _landRedBlock = null; _landInvalid = false;
-            try { if (renderer != null && saved != null) renderer.SetPropertyBlock(saved); } catch (Exception) { }
-            try { if (frame != null) frame.OnMarkHoverExit(); } catch (Exception) { }
-        }
+        private void SetLandHover(UnitLand? land, bool valid) => _landVisual.Update(land, valid);
+        private void ClearLandHover() => _landVisual.Clear();
+        internal void DisposeLandVisual() => _landVisual.Dispose();
 
         private GObject? HitWithoutHand(NativeContext native, Vector2 screen) {
             var display = native.View?.displayObject;
