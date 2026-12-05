@@ -42,7 +42,7 @@ namespace DirectTargetCast.Features {
                 Hide();
                 string message = ex is TargetInvocationException tie && tie.InnerException != null
                     ? tie.InnerException.Message : ex.Message;
-                SdkLog.Warn("DirectTargetCast", "怪物信息预览暂不可用，不影响卡牌瞄准：" + message);
+                SdkLog.Warn("DirectTargetCast", Lang.Get("log_monster_preview_unavailable") + message);
                 return false;
             }
         }
@@ -52,7 +52,7 @@ namespace DirectTargetCast.Features {
             DisposeItem();
             if (RefreshItem == null) throw new MissingMethodException("BattleMonsterWindow.RefreshMonsterItem");
             _item = UIButton_MonsterItem.CreateInstance();
-            if (_item == null) throw new InvalidOperationException("无法创建原版怪物信息组件");
+            if (_item == null) throw new InvalidOperationException(Lang.Get("error_monster_preview_create"));
             _item.name = "DirectTargetCastMonsterInfoPreview";
             _item.SetSize(_item.sourceWidth, _item.sourceHeight);
             _item.touchable = false;

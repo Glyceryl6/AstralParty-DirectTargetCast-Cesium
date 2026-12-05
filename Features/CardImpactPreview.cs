@@ -79,7 +79,7 @@ namespace DirectTargetCast.Features {
                 if (isFriendlyPlayer && healing > 0) {
                     int missingHp = Math.Max(0, target.Property.maxHP - target.Property.HP.Value);
                     int estimatedHealing = Math.Min(healing, missingHp);
-                    return "[color=#72EB86]预计治疗：" + estimatedHealing + "[/color]";
+                    return "[color=#72EB86]" + Lang.Format("impact_healing", estimatedHealing) + "[/color]";
                 }
             } catch (Exception) {
                 // A missing description token or optional runtime field must never

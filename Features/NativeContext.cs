@@ -146,7 +146,7 @@ namespace DirectTargetCast.Features {
             Logic.card.signal.resetCardList.Dispatch();
         }
         internal void MoveUsedCard(UIHandCard_Button_Card card) {
-            if (!Cards!.Remove(card)) throw new InvalidOperationException("卡牌已经离开手牌栏");
+            if (!Cards!.Remove(card)) throw new InvalidOperationException(Lang.Get("error_card_left_hand"));
             if (!Removed!.Contains(card)) Removed.Add(card);
             _zoom.Invoke(Panel, new object[] { false });
         }

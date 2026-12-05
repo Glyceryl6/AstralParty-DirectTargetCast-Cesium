@@ -157,7 +157,7 @@ namespace DirectTargetCast.Features {
                 }
 
                 if (_confirmText != null) {
-                    _confirmText.text = canConfirm ? "确认使用" : aiming ? "请指向目标" : "选择卡牌";
+                    _confirmText.text = canConfirm ? Lang.Get("panel_confirm") : aiming ? Lang.Get("panel_aim") : Lang.Get("panel_select_card");
                 }
                 if (_confirmFrame != null) {
                     _confirmFrame.DrawRect(148f, 38f, 2, Border, canConfirm ? EnabledFill : DisabledFill);
@@ -173,6 +173,7 @@ namespace DirectTargetCast.Features {
 
         private static string MakeSignature(List<UIHandCard_Button_Card> cards) {
             var sb = new StringBuilder(cards.Count * 20);
+            sb.Append(Lang.Code).Append(':');
             foreach (var item in cards) {
                 if (item == null || item.isDisposed || item.IsRelease || item.CardData == null) continue;
                 var config = item._config;
@@ -263,7 +264,7 @@ namespace DirectTargetCast.Features {
             var header = new GComponent { name = "DirectTargetCast.QuickCardHeader", touchable = true, opaque = true };
             header.SetSize(HeaderWidth, HeaderHeight);
             _headerBackground = AddRect(header, HeaderWidth, HeaderHeight, 2, HeaderFill);
-            _heading = AddText(header, "快捷效果牌  ▾", 30, 18f, 0f, HeaderWidth - 34f, HeaderHeight,
+            _heading = AddText(header, Lang.Get("panel_title") + "  ▾", 30, 18f, 0f, HeaderWidth - 34f, HeaderHeight,
                 PrimaryText, bold: true);
             header.onClick.Set((EventCallback0)(() => _expanded = !_expanded));
             root.AddChild(header);
@@ -345,7 +346,7 @@ namespace DirectTargetCast.Features {
             _confirmFrame.SetSize(148f, 38f);
             _confirmFrame.DrawRect(148f, 38f, 2, Border, DisabledFill);
             _confirmButton.AddChild(_confirmFrame);
-            _confirmText = AddText(_confirmButton, "选择卡牌", 20, 4f, 0f, 140f, 38f,
+            _confirmText = AddText(_confirmButton, Lang.Get("panel_select_card"), 20, 4f, 0f, 140f, 38f,
                 PrimaryText, center: true, bold: true);
             _confirmButton.SetXY(PanelWidth - 164f, confirmY);
             _confirmButton.onClick.Set((EventCallback0)(() => OnConfirm?.Invoke()));
@@ -383,7 +384,7 @@ namespace DirectTargetCast.Features {
             tile.SetSize(TileWidth, TileHeight);
             tile.SetXY(x, y);
             var card = UICom_Card.CreateInstance();
-            if (card == null) throw new InvalidOperationException("无法创建卡牌缩略图组件");
+            if (card == null) throw new InvalidOperationException(Lang.Get("error_card_thumbnail_create"));
             card.name = "DirectTargetCast.CardImage." + entry.CardId;
             card.touchable = false;
             card.tooltips = string.Empty;
@@ -501,7 +502,7 @@ namespace DirectTargetCast.Features {
                 _headerBackground.DrawRect(headerWidth, HeaderHeight, 2, Border, HeaderFill);
             }
             if (_heading != null) {
-                _heading.text = _expanded ? "快捷效果牌  ▴" : "快捷效果牌  ▾";
+                _heading.text = _expanded ? Lang.Get("panel_title") + "  ▴" : Lang.Get("panel_title") + "  ▾";
                 _heading.SetSize(_expanded ? PanelWidth - 34f : HeaderWidth - 34f, HeaderHeight);
             }
             float scale = Mathf.Min(1f, Mathf.Min((_owner.width - 12f) / Mathf.Max(1f, width),
@@ -521,16 +522,16 @@ namespace DirectTargetCast.Features {
 
         private static string CategoryName(CardCategory category) {
             switch (category) {
-                case CardCategory.PlayerSelf: return "玩家 · 自身";
-                case CardCategory.PlayerTeammate: return "玩家 · 队友";
-                case CardCategory.PlayerSelfAndTeammate: return "玩家 · 自身 / 队友";
-                case CardCategory.PlayerEnemy: return "玩家 · 敌方";
-                case CardCategory.PlayerOther: return "玩家 · 其他组合";
-                case CardCategory.Monster: return "怪物";
-                case CardCategory.PlayerAndMonster: return "玩家 / 怪物";
-                case CardCategory.Land: return "地块";
-                case CardCategory.Building: return "建筑";
-                default: return "其他目标";
+                case CardCategory.PlayerSelf: return Lang.Get("category_player_self");
+                case CardCategory.PlayerTeammate: return Lang.Get("category_player_teammate");
+                case CardCategory.PlayerSelfAndTeammate: return Lang.Get("category_player_self_or_teammate");
+                case CardCategory.PlayerEnemy: return Lang.Get("category_player_enemy");
+                case CardCategory.PlayerOther: return Lang.Get("category_player_other");
+                case CardCategory.Monster: return Lang.Get("category_monster");
+                case CardCategory.PlayerAndMonster: return Lang.Get("category_player_or_monster");
+                case CardCategory.Land: return Lang.Get("category_land");
+                case CardCategory.Building: return Lang.Get("category_building");
+                default: return Lang.Get("category_other");
             }
         }
 
@@ -545,7 +546,7 @@ namespace DirectTargetCast.Features {
         private static GTextField AddText(GComponent parent, string text, int size,
             float x, float y, float width, float height, Color color, bool center = false, bool bold = false) {
             var field = new GTextField {
-                text = text, touchable = false, autoSize = AutoSizeType.None, singleLine = true,
+                text = text, touchable = false, autoSize = AutoSizeType.Shrink, singleLine = true,
                 color = color, align = center ? AlignType.Center : AlignType.Left,
                 verticalAlign = VertAlignType.Middle
             };

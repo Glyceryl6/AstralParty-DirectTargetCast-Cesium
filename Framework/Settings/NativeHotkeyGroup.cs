@@ -22,16 +22,13 @@ namespace DirectTargetCast.Framework.Settings {
         private UISetting_Com_BindingView? _view;
         private UISetting_Com_ButtonBind? _capture;
         private string? _captureKey;
+        private string? _languageCode;
         private readonly Dictionary<UISetting_Com_ButtonBind, string> _rowKeys = new Dictionary<UISetting_Com_ButtonBind, string>();
         private bool _ignoreCaptureFrame, _stageBound, _warned;
         private KeyCode[]? _keys;
 
         internal NativeHotkeyGroup(ModConfig config, Action changed) { _config = config; _changed = changed; }
         internal bool Capturing => _capture != null;
-        internal static string Local(string cn, string tc, string en, string jp, string kr) {
-            string text = GameSettings.GetDataForLanguage(en, jp, cn, tc, kr);
-            return string.IsNullOrEmpty(text) ? cn : text;
-        }
 
         internal void Tick() {
             if (!UIManager.hasInstance) { Clear(); return; }
@@ -40,7 +37,7 @@ namespace DirectTargetCast.Framework.Settings {
             if (pane.tab == null || pane.tab.selectedIndex != 5) { CancelCapture(); return; }
             var view = pane.com_Button?.bindingView;
             if (view == null || view.isDisposed) { Clear(); return; }
-            if (_group == null || _group.isDisposed || _group.parent != view) {
+            if (_group == null || _group.isDisposed || _group.parent != view || _languageCode != Lang.Code) {
                 Clear();
                 if (!TryCreate(view)) return;
             }
@@ -56,7 +53,8 @@ namespace DirectTargetCast.Framework.Settings {
                 if (_group == null) return false;
                 _view = view;
                 _group.name = GroupName;
-                _group.lable_title.title = Local("效果牌与技能指向施放", "效果牌與技能指向施放", "Direct Target Casting", "カード・スキル直接指定", "카드 및 스킬 직접 지정");
+                _languageCode = Lang.Code;
+                _group.lable_title.title = Lang.Get("mod_display_name");
                 _group.SetSize(view.com_other.width, _group.height);
                 GList list = _group.binding_List;
                 list.itemRenderer = RenderRow;
@@ -72,7 +70,7 @@ namespace DirectTargetCast.Framework.Settings {
                 return true;
             } catch (Exception ex) {
                 Clear();
-                if (!_warned) { _warned = true; SdkLog.Warn("DirectTargetCast", "原版按键分组无法显示：" + ex.Message); }
+                if (!_warned) { _warned = true; SdkLog.Warn("DirectTargetCast", Lang.Get("log_hotkey_group_unavailable") + ex.Message); }
                 return false;
             }
         }
@@ -80,8 +78,8 @@ namespace DirectTargetCast.Framework.Settings {
             if (!(target is UISetting_Com_BindingItem row)) return;
             string key = index == 0 ? Key : PanelToggleKey;
             row.txt_option.text = index == 0
-                ? Local("技能瞄准", "技能瞄準", "Aim skill", "スキル照準", "스킬 조준")
-                : Local("快捷手牌栏展开/收起", "快捷手牌欄展開/收合", "Toggle quick-card panel", "クイックカード欄の開閉", "빠른 카드 패널 전환");
+                ? Lang.Get("hotkey_skill_aim")
+                : Lang.Get("hotkey_toggle_card_panel");
             _rowKeys[row.binding_Item] = key;
             row.binding_Item.title.text = _config.GetString(key, index == 0 ? "G" : "F8");
             row.binding_Item.onClick.Set(OnRowClicked);
@@ -91,7 +89,7 @@ namespace DirectTargetCast.Framework.Settings {
             _capture = button;
             _captureKey = key;
             _ignoreCaptureFrame = true;
-            button.title.text = Local("按键（退格清除，Esc取消）", "按鍵（退格清除，Esc取消）", "Press key (Backspace clears, Esc cancels)", "キー入力 (Backspaceで解除、Escで取消)", "키 입력 (Backspace 해제, Esc 취소)");
+            button.title.text = Lang.Get("hotkey_capture_prompt");
         }
         private void OnOutsidePress(EventContext context) {
             // Cancel before another settings row starts capturing; never consume the click.
@@ -110,7 +108,7 @@ namespace DirectTargetCast.Framework.Settings {
             foreach (KeyCode key in _keys) {
                 if (!InputService.IsKeyDown(key)) continue;
                 if (GameSettings.GetKeyBoardType(key) != 0) {
-                    _capture!.title.text = Local("原版键位已占用，请重选", "原版鍵位已占用，請重選", "Native key in use; choose another", "使用中のキーです", "이미 사용 중인 키입니다");
+                    _capture!.title.text = Lang.Get("hotkey_native_conflict");
                     return;
                 }
                 string value = (Held(KeyCode.LeftControl, KeyCode.RightControl) ? "Ctrl+" : "") +
@@ -138,7 +136,7 @@ namespace DirectTargetCast.Framework.Settings {
                     !_rowKeys.TryGetValue(row.binding_Item, out var key)) continue;
                 string value = _config.GetString(key, key == Key ? "G" : "F8");
                 var chord = HotkeyChord.Parse(value);
-                if (chord.ConflictsWithGame) value += Local("（冲突）", "（衝突）", " (conflict)", " (競合)", " (충돌)");
+                if (chord.ConflictsWithGame) value += Lang.Get("hotkey_conflict_suffix");
                 if (row.binding_Item.title.text != value) row.binding_Item.title.text = value;
             }
         }

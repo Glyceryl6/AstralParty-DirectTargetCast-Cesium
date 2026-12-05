@@ -27,4 +27,5 @@
     <EmbeddedResource Include="Resources/target_rules.json" LogicalName="DirectTargetCast.Resources.target_rules.json" />
   </ItemGroup>
   <Import Project="Build/TargetRules.targets" />
+  <Import Project="Build/Languages.targets" />
 </Project>

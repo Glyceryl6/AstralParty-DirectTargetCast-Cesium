@@ -50,17 +50,14 @@ namespace DirectTargetCast.Features {
                 // may override it locally; all nickname tags are closed before the green action.
                 string red = "[color=#FF6060]" + formattedTarget + "[/color]";
                 string green = "[color=#72EB86]" + PlainName(actionName) + "[/color]";
-                string text = GameSettings.GetDataForLanguage(
-                    $"Use {green} on {red}", $"{red} に {green} を使用", $"给 {red} 使用 {green}",
-                    $"對 {red} 使用 {green}", $"{red}에게 {green} 사용");
-                if (string.IsNullOrEmpty(text)) text = $"给 {red} 使用 {green}";
+                string text = Lang.Format("target_use_action", red, green);
                 bool hasMonsterInfo = showMonsterInfo && target.characterType == CharacterType.Monster && _monsterInfo.Update(target, _hud!);
                 if (!hasMonsterInfo) _monsterInfo.Hide();
                 Show(text, aimPoint, hasMonsterInfo, unavailable, impactText);
             } catch (Exception ex) {
                 _fault = true;
                 try { Dispose(); } catch (Exception) { }
-                SdkLog.Warn("DirectTargetCast", "原版目标提示暂不可用，不影响快捷施放：" + ex.Message);
+                SdkLog.Warn("DirectTargetCast", Lang.Get("log_target_preview_unavailable") + ex.Message);
             }
         }
         internal void ShowInstruction(string message, Vector2? aimPoint = null) {
@@ -72,13 +69,13 @@ namespace DirectTargetCast.Features {
             } catch (Exception ex) {
                 _fault = true;
                 try { Dispose(); } catch (Exception) { }
-                SdkLog.Warn("DirectTargetCast", "目标操作提示暂不可用，不影响指向操作：" + ex.Message);
+                SdkLog.Warn("DirectTargetCast", Lang.Get("log_instruction_unavailable") + ex.Message);
             }
         }
 
         internal void UpdateLand(UnitLand land, int nameId, int actionId, Vector2? aimPoint = null, bool unavailable = false) {
             if (land == null) { Hide(); return; }
-            string targetName = "地块 (" + land.Id + ")";
+            string targetName = Lang.Format("target_land_name", land.Id);
             try {
                 if (StaticConfigure.Land.InfoDict.TryGetValue((int)land.LandType, out var landConfig) && landConfig != null) {
                     string configuredName = landConfig.NameID.GetLocal(UIStringType.Land);
@@ -89,9 +86,7 @@ namespace DirectTargetCast.Features {
         }
 
         internal void UpdateLand(int landId, int nameId, int actionId, Vector2? aimPoint = null, bool unavailable = false) {
-            string targetName = GameSettings.GetDataForLanguage(
-                $"Tile ({landId})", $"タイル ({landId})", $"地块 ({landId})", $"地塊 ({landId})", $"타일 ({landId})");
-            if (string.IsNullOrWhiteSpace(targetName)) targetName = "地块 (" + landId + ")";
+            string targetName = Lang.Format("target_land_name", landId);
             UpdateLandText(targetName, nameId, actionId, aimPoint, unavailable);
         }
 
@@ -103,16 +98,13 @@ namespace DirectTargetCast.Features {
                 if (string.IsNullOrWhiteSpace(actionName)) actionName = actionId.ToString();
                 string red = "[color=#FF6060]" + PlainName(targetName) + "[/color]";
                 string green = "[color=#72EB86]" + PlainName(actionName) + "[/color]";
-                string text = GameSettings.GetDataForLanguage(
-                    $"Use {green} on {red}", $"{red} に {green} を使用", $"给 {red} 使用 {green}",
-                    $"對 {red} 使用 {green}", $"{red}에게 {green} 사용");
-                if (string.IsNullOrEmpty(text)) text = $"给 {red} 使用 {green}";
+                string text = Lang.Format("target_use_action", red, green);
                 _monsterInfo.Hide();
                 Show(text, aimPoint, false, unavailable, null);
             } catch (Exception ex) {
                 _fault = true;
                 try { Dispose(); } catch (Exception) { }
-                SdkLog.Warn("DirectTargetCast", "地块目标提示暂不可用，不影响快捷施放：" + ex.Message);
+                SdkLog.Warn("DirectTargetCast", Lang.Get("log_land_target_unavailable") + ex.Message);
             }
         }
         private string PlainName(string name) {
@@ -200,7 +192,7 @@ namespace DirectTargetCast.Features {
             var stock = (UIManager.inst.expression?.contentPane as UIExpressionWindow)?.com_ChatMenu?.com_Preview;
             if (stock == null || stock.isDisposed) return false; // Expression package not loaded yet.
             _hud = UIExpression_Com_Preview.CreateInstance();
-            if (_hud == null || _hud.txt_Tip == null) throw new InvalidOperationException("缺少 Expression_Com_Preview 的 txt_Tip");
+            if (_hud == null || _hud.txt_Tip == null) throw new InvalidOperationException(Lang.Get("error_preview_tip_missing"));
             _hud.name = "DirectTargetCastTargetPreview";
             _hud.touchable = false; _hud.opaque = false; _hud.sortingOrder = 3100;
             _label = _hud.txt_Tip;
@@ -314,7 +306,7 @@ namespace DirectTargetCast.Features {
             if (_statusLabel != null && !_statusLabel.isDisposed) {
                 _statusLabel.SetXY(_baseLabelX, statusY);
                 _statusLabel.SetSize(labelWidth, statusHeight);
-                _statusLabel.text = unavailable ? GameSettings.GetDataForLanguage("Unavailable", "使用できません", "不可用", "不可用", "사용할 수 없음") : string.Empty;
+                _statusLabel.text = unavailable ? Lang.Get("target_unavailable") : string.Empty;
                 _statusLabel.visible = unavailable;
             }
             if (hasInfo) _monsterInfo.Place(new Vector2((desiredWidth - infoSize.x) * .5f, topPadding));

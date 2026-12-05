@@ -78,7 +78,7 @@ namespace DirectTargetCast.Features {
                 catch (Exception ex) {
                     // A badge resource failure must not disable the actual skill aim hooks.
                     RestoreSkillButtonVisual();
-                    SdkLog.Warn("DirectTargetCast", "技能目标图标暂不可用，不影响技能指向施放：" + ex.Message);
+                    SdkLog.Warn("DirectTargetCast", Lang.Get("log_skill_badge_unavailable") + ex.Message);
                     return;
                 }
             }
@@ -175,33 +175,29 @@ namespace DirectTargetCast.Features {
         }
 
         private static string SkillTargetTooltip(int skillId, TargetKind kind, bool isPvp) {
-            // Presentation only: use the native selectors' actual team/self filters,
-            // not the current candidate count (which can be zero during cooldown).
+            // The badge describes the native selection rules, independently of cooldown.
+            // Put the actual target in the text; never spend the first line on a generic header.
             switch (skillId) {
                 case 10701: case 10901: case 11201: case 11501:
                 case 12001: case 12501: case 12701:
-                    return GameSettings.GetDataForLanguage("Skill target: enemy players", "スキル対象：敵プレイヤー", "技能目标：敌方玩家", "技能目標：敵方玩家", "스킬 대상: 적 플레이어");
+                    return Lang.Get("skill_target_enemy_player");
             }
-            if (kind == TargetKind.Monster)
-                return GameSettings.GetDataForLanguage("Skill target: monsters", "スキル対象：モンスター", "技能目标：怪物", "技能目標：怪物", "스킬 대상: 몬스터");
+            if (kind == TargetKind.Monster) return Lang.Get("skill_target_monster");
             if (kind == TargetKind.Player) {
-                if (isPvp)
-                    return GameSettings.GetDataForLanguage("Skill target: players", "スキル対象：プレイヤー", "技能目标：玩家", "技能目標：玩家", "스킬 대상: 플레이어");
+                if (isPvp) return Lang.Get("skill_target_player");
                 if (skillId == 12401 || skillId == 12402 || skillId == 30402)
-                    return GameSettings.GetDataForLanguage("Skill target: teammates", "スキル対象：味方", "技能目标：队友", "技能目標：隊友", "스킬 대상: 아군");
-                return GameSettings.GetDataForLanguage("Skill target: self or teammates", "スキル対象：自身または味方", "技能目标：自身 / 队友", "技能目標：自身 / 隊友", "스킬 대상: 자신 또는 아군");
+                    return Lang.Get("skill_target_teammate");
+                return Lang.Get("skill_target_self_or_teammate");
             }
-            return isPvp
-                ? GameSettings.GetDataForLanguage("Skill target: enemy players", "スキル対象：敵プレイヤー", "技能目标：敌方玩家", "技能目標：敵方玩家", "스킬 대상: 적 플레이어")
-                : GameSettings.GetDataForLanguage("Skill target: monsters or enemy players", "スキル対象：モンスターまたは敵プレイヤー", "技能目标：怪物 / 敌方玩家", "技能目標：怪物 / 敵方玩家", "스킬 대상: 몬스터 또는 적 플레이어");
+            return Lang.Get(isPvp ? "skill_target_enemy_player" : "skill_target_enemy");
         }
 
         private static string SkillAimPrompt(TargetKind kind) {
             if (kind == TargetKind.Player)
-                return GameSettings.GetDataForLanguage("Click a valid player to use the skill", "対象プレイヤーを左クリックしてスキルを使用", "请左键点击可用的玩家，立即发动技能", "請左鍵點擊可用的玩家，立即發動技能", "사용 가능한 플레이어를 좌클릭하여 스킬을 사용하세요");
+                return Lang.Get("skill_aim_player");
             if (kind == TargetKind.Monster)
-                return GameSettings.GetDataForLanguage("Click a valid monster to use the skill", "対象モンスターを左クリックしてスキルを使用", "请左键点击可用的怪物，立即发动技能", "請左鍵點擊可用的怪物，立即發動技能", "사용 가능한 몬스터를 좌클릭하여 스킬을 사용하세요");
-            return GameSettings.GetDataForLanguage("Click a valid enemy to use the skill", "対象の敵を左クリックしてスキルを使用", "请左键点击可用的敌方目标，立即发动技能", "請左鍵點擊可用的敵方目標，立即發動技能", "사용 가능한 적을 좌클릭하여 스킬을 사용하세요");
+                return Lang.Get("skill_aim_monster");
+            return Lang.Get("skill_aim_enemy");
         }
 
         private void RestoreSkillButtonVisual() {

@@ -56,14 +56,14 @@ namespace DirectTargetCast.Features {
         }
         private void FailCard(Exception ex) {
             _cardFault = true;
-            SdkLog.Warn("DirectTargetCast", "效果牌快捷施放已暂停，请手动操作：" + ex.Message);
+            SdkLog.Warn("DirectTargetCast", Lang.Get("log_card_cast_paused") + ex.Message);
             // A retained drag-end callback must stay locked until dispatch has finished.
             CancelCardAim(resumeNativeDrag: true);
             ClearHandCardAim();
         }
         private void FailSkill(Exception ex) {
             _skillFault = true;
-            SdkLog.Warn("DirectTargetCast", "技能快捷施放已暂停，请手动操作：" + ex.Message);
+            SdkLog.Warn("DirectTargetCast", Lang.Get("log_skill_cast_paused") + ex.Message);
             RemoveSkillHooks();
         }
         private void Detach(bool preserveSkillVisual = false) {

@@ -1,0 +1,36 @@
+<Project>
+  <UsingTask TaskName="GenerateDirectTargetCastLanguages" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <SourceDirectory ParameterType="System.String" Required="true" />
+      <OutputFile ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System" />
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Text" />
+      <Using Namespace="System.Globalization" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        var code = new StringBuilder("// Generated from Resources/lang/*.json. Do not edit.\nnamespace DirectTargetCast { internal static class CompiledLanguages {\n");
+        foreach (string locale in new[] { "zh_cn", "zh_tw", "en_us", "ja_jp", "ko_kr" }) {
+            string json = File.ReadAllText(Path.Combine(SourceDirectory, locale + ".json"), Encoding.UTF8);
+            code.Append("internal const string ").Append(locale).Append(" = \"");
+            foreach (char c in json) {
+                if (c >= ' ' && c <= '~' && c != '\\' && c != '"') code.Append(c);
+                else code.Append("\\u").Append(((int)c).ToString("X4", CultureInfo.InvariantCulture));
+            }
+            code.Append("\";\n");
+        }
+        code.Append("} }\n");
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(OutputFile)));
+        File.WriteAllText(OutputFile, code.ToString(), new UTF8Encoding(false));
+      ]]></Code>
+    </Task>
+  </UsingTask>
+  <Target Name="CompileDirectTargetCastLanguages" BeforeTargets="CoreCompile">
+    <GenerateDirectTargetCastLanguages SourceDirectory="$(MSBuildProjectDirectory)/Resources/lang" OutputFile="$(IntermediateOutputPath)CompiledLanguages.g.cs" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)CompiledLanguages.g.cs" />
+      <FileWrites Include="$(IntermediateOutputPath)CompiledLanguages.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

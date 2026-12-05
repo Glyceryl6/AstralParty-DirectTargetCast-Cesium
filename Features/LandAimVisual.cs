@@ -56,7 +56,7 @@ namespace DirectTargetCast.Features {
             } catch (Exception ex) {
                 if (generation == _generation) {
                     _effectFault = true;
-                    SdkLog.Warn("DirectTargetCast", "地块高亮资源暂不可用：" + ex.Message);
+                    SdkLog.Warn("DirectTargetCast", Lang.Get("log_land_effect_unavailable") + ex.Message);
                 }
             } finally { ReleaseEffect(effect); }
         }
@@ -97,7 +97,7 @@ namespace DirectTargetCast.Features {
                     !ReferenceEquals(package, _tipPackage)) {
                     DisposeTip();
                     _tip = UIBattleLandTipWindow.CreateInstance();
-                    if (_tip == null) throw new InvalidOperationException("无法创建原版地块提示组件");
+                    if (_tip == null) throw new InvalidOperationException(Lang.Get("error_land_tip_create"));
                     _tipPackage = package;
                     _tip.name = "DirectTargetCast.LandAimTip";
                     _tip.visible = false;
@@ -146,7 +146,7 @@ namespace DirectTargetCast.Features {
         private void TipFault(Exception ex) {
             _tipFault = true;
             DisposeTip();
-            SdkLog.Warn("DirectTargetCast", "原版地块信息提示暂不可用，不影响建筑牌瞄准：" + ex.Message);
+            SdkLog.Warn("DirectTargetCast", Lang.Get("log_land_tip_unavailable") + ex.Message);
         }
 
         private static void ReleaseEffect(Effect? effect) {

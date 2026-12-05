@@ -356,7 +356,7 @@ namespace DirectTargetCast.Features {
                     _native.Logic!.card.RequestUseEffectCardC2S(sn, cardId);
                 }
             } catch (Exception ex) {
-                SdkLog.Warn("DirectTargetCast", "快捷卡牌使用失败，请检查原版操作状态：" + ex.Message);
+                SdkLog.Warn("DirectTargetCast", Lang.Get("log_quick_card_failed") + ex.Message);
                 try { _native.RecoverBeforeSend(sn); } catch (Exception) { }
                 throw;
             }
@@ -365,7 +365,7 @@ namespace DirectTargetCast.Features {
         private void FailQuickCardPanel(Exception ex) {
             _panelFault = true;
             ClearQuickCardPanel();
-            SdkLog.Warn("DirectTargetCast", "快捷效果牌面板暂不可用，不影响原版手牌拖动：" + ex.Message);
+            SdkLog.Warn("DirectTargetCast", Lang.Get("log_card_panel_unavailable") + ex.Message);
         }
 
         private void ClearQuickCardSelection() {
@@ -624,7 +624,7 @@ namespace DirectTargetCast.Features {
             } catch (Exception ex) {
                 try { _native.RecoverBeforeSend(sn); } catch (Exception) { }
                 if (!moved && item != null && !item.isDisposed) item.com_Card.visible = true;
-                SdkLog.Warn("DirectTargetCast", "单击手牌放置建筑失败，请检查原版操作状态：" + ex.Message);
+                SdkLog.Warn("DirectTargetCast", Lang.Get("log_building_click_failed") + ex.Message);
                 ClearHandCardAim(restoreCard: !moved);
             }
         }
@@ -657,7 +657,7 @@ namespace DirectTargetCast.Features {
             } catch (Exception ex) {
                 try { _native.RecoverBeforeSend(sn); } catch (Exception) { }
                 if (!moved && item != null && !item.isDisposed) item.com_Card.visible = true;
-                SdkLog.Warn("DirectTargetCast", "单击手牌指向施放失败，请检查原版操作状态：" + ex.Message);
+                SdkLog.Warn("DirectTargetCast", Lang.Get("log_card_click_failed") + ex.Message);
                 ClearHandCardAim(restoreCard: !moved);
             }
         }
@@ -686,15 +686,15 @@ namespace DirectTargetCast.Features {
 
         private static string CardAimPrompt(TargetKind kind) {
             if (kind == TargetKind.Player)
-                return GameSettings.GetDataForLanguage("Click a valid player to use this card", "対象プレイヤーを左クリックしてカードを使用", "请左键点击可用的玩家，立即使用效果牌", "請左鍵點擊可用的玩家，立即使用效果牌", "사용 가능한 플레이어를 좌클릭하여 카드를 사용하세요");
+                return Lang.Get("card_aim_player");
             if (kind == TargetKind.Monster)
-                return GameSettings.GetDataForLanguage("Click a valid monster to use this card", "対象モンスターを左クリックしてカードを使用", "请左键点击可用的怪物，立即使用效果牌", "請左鍵點擊可用的怪物，立即使用效果牌", "사용 가능한 몬스터를 좌클릭하여 카드를 사용하세요");
-            return GameSettings.GetDataForLanguage("Click a valid enemy to use this card", "対象の敵を左クリックしてカードを使用", "请左键点击可用的玩家或怪物，立即使用效果牌", "請左鍵點擊可用的玩家或怪物，立即使用效果牌", "사용 가능한 적을 좌클릭하여 카드를 사용하세요");
+                return Lang.Get("card_aim_monster");
+            return Lang.Get("card_aim_enemy");
         }
 
         private static string LandAimPrompt(bool building) => building
-            ? GameSettings.GetDataForLanguage("Click an empty building tile to place", "建築可能なタイルを左クリック", "请左键点击可用的空建筑位，立即放置建筑", "請左鍵點擊可用的空建築位，立即放置建築", "건설 가능한 빈 타일을 좌클릭하세요")
-            : GameSettings.GetDataForLanguage("Click a valid tile to use this card", "対象タイルを左クリックしてカードを使用", "请左键点击可用地块，立即使用效果牌", "請左鍵點擊可用地塊，立即使用效果牌", "사용 가능한 타일을 좌클릭하여 카드를 사용하세요");
+            ? Lang.Get("card_aim_building")
+            : Lang.Get("card_aim_land");
 
         private void OnCardStart(EventContext e) {
             if (!_cardsEnabled || _cardFault || _disposed || !(e.sender is UIHandCard_Button_Card item)) return;
@@ -869,7 +869,7 @@ namespace DirectTargetCast.Features {
                     try { await slot.ShowBuildingPreview(config.Id); }
                     catch (Exception ex) {
                         try { if (slot != null) slot.HideBuildingPreview(); } catch (Exception) { }
-                        SdkLog.Warn("DirectTargetCast", "建筑预览资源暂不可用：" + ex.Message);
+                        SdkLog.Warn("DirectTargetCast", Lang.Get("log_building_asset_unavailable") + ex.Message);
                         if (generation == _buildingPreviewGeneration) break;
                         continue;
                     }
@@ -882,7 +882,7 @@ namespace DirectTargetCast.Features {
                     try { if (slot != null) slot.HideBuildingPreview(); } catch (Exception) { }
                 }
             } catch (Exception ex) {
-                SdkLog.Warn("DirectTargetCast", "建筑预览暂不可用，不影响施放：" + ex.Message);
+                SdkLog.Warn("DirectTargetCast", Lang.Get("log_building_preview_unavailable") + ex.Message);
             } finally { _buildingPreviewLoading = false; }
         }
 

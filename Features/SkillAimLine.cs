@@ -45,12 +45,12 @@ namespace DirectTargetCast.Features {
             try {
                 // Native ExpressionWindow.TryShowUILine uses this exact prefab.
                 string? key = 1013.GetEffectDataConfigure()?.EffectName;
-                if (string.IsNullOrEmpty(key)) throw new InvalidOperationException("未找到 1013 号标记连线特效");
+                if (string.IsNullOrEmpty(key)) throw new InvalidOperationException(Lang.Get("error_line_asset_missing"));
                 var obj = await SimpleSingletonProvider<GameObjectManager>.inst.ShowGameObject(key!, graph);
                 // The skill may have ended or a new scene may have replaced this graph while loading.
                 if (!ReferenceEquals(graph, _graph) || graph.isDisposed) return;
                 _line = obj == null ? null : obj.GetComponent<LineRenderer>();
-                if (_line == null) throw new InvalidOperationException("标记连线特效缺少 LineRenderer");
+                if (_line == null) throw new InvalidOperationException(Lang.Get("error_line_renderer_missing"));
                 _stockStartColor = _line.startColor;
                 _stockEndColor = _line.endColor;
                 _material = _line.material;
@@ -102,7 +102,7 @@ namespace DirectTargetCast.Features {
         private void Fault(Exception ex) {
             _fault = true;
             try { Dispose(); } catch (Exception) { }
-            SdkLog.Warn("DirectTargetCast", "原版标记连线暂不可用，仍可瞄准和施放：" + ex.Message);
+            SdkLog.Warn("DirectTargetCast", Lang.Get("log_line_unavailable") + ex.Message);
         }
         public void Dispose() {
             Hide();
