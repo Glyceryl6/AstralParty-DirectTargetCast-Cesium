@@ -1,6 +1,6 @@
 # DirectTargetCast — Direct Target Casting for Cards and Skills
 
-**Version:** 1.4.8
+**Version:** 1.5.1
 
 **Mod ID:** `DirectTargetCast`  
 **SDK:** CesiumLoader 4.1.14
@@ -15,7 +15,7 @@ Directly aim at valid targets instead of opening the original target-selection w
 - Reuses the original marker line and target highlights. Releasing without a valid target cancels the aim instead of opening the native selection window.
 - A separate circular target badge appears to the left of the original button: the native healing icon for player targets and the native attack icon for monster/enemy targets. PvP always uses the attack icon.
 - The badge keeps its custom-drawn circle and shadow, with deep pink `#ff2c91`, an approximately 1 mm black outline and an opaque icon. The native mark-HUD icon keeps its original aspect ratio.
-- Hovering the badge shows the complete current skill target type (such as monsters, teammates, self/teammates or enemy players) using a 28-point local tooltip sized to its actual text that does not depend on the game's global tooltip configuration. It does not trigger a skill and is not covered or dimmed by the cooldown overlay.
+- Hovering the badge, the native skill component or its target-tip icon uses the game's native tooltip mechanism and shows the actual target type (such as “Targets monsters”, “Targets teammates”, “Targets self / teammates” or “Targets enemy players”), rather than the generic “Skill target” label. The original tooltip text is restored when the badge is removed. Hovering does not trigger a skill, and the badge is not covered or dimmed by the cooldown overlay.
 - Unsupported, multi-target or unavailable skills keep the original behavior.
 - The default shortcut is `G`; it can be changed in the game's native key-binding settings.
 
