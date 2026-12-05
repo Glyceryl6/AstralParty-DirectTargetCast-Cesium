@@ -2,8 +2,8 @@ using CesiumLoader.SDK.Manifests;
 
 [assembly: ModManifest(
     "效果牌与技能指向施放",
-    "1.5.1",
+    "1.5.2",
     "Glyceryl6",
-    "快捷效果牌按目标对象分类，排除战斗牌，支持指向施放与自身确认，技能图标悬停显示具体目标类型，建筑牌支持原版手牌单击瞄准。",
+    "快捷效果牌与技能指向施放，支持独立配置怪物直接拖放和怪物预选列表。",
     Permissions = ModPermission.ReadGameState | ModPermission.GameActions | ModPermission.UI,
     SdkVersion = "4.1.14")]
