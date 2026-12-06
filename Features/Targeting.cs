@@ -70,6 +70,12 @@ namespace DirectTargetCast.Features {
             return null;
         }
 
+        internal static bool IsActionListPointer(NativeContext native, Vector2 point) {
+            for (GObject? node = GRoot.inst.touchTarget; node != null; node = node.parent)
+                if (node is UIBattleInfo_Button_PlayerInfo) return true;
+            return RowAt(native, point) != null;
+        }
+
         internal TargetHit DetectSkillHit(NativeContext native, TargetKind kind, RepeatedField<long> allowed, bool show) {
             Vector3 mouse = UnityEngine.Input.mousePosition;
             if (!OnScreen(new Vector2(mouse.x, Screen.height - mouse.y))) {
@@ -153,7 +159,7 @@ namespace DirectTargetCast.Features {
         // A world-click picker has no dragged card artwork. It uses the cursor only and
         // can return an identifiable target even when no allowed-list was supplied.
         internal TargetHit DetectPanelTarget(NativeContext native, TargetKind kind,
-            RepeatedField<long>? allowed, bool show) {
+            RepeatedField<long>? allowed, bool show, bool allowPlayerRows = true) {
             Vector3 mouse = UnityEngine.Input.mousePosition;
             Vector2 point = Stage.inst.touchPosition;
             if (!OnScreen(new Vector2(mouse.x, Screen.height - mouse.y)) || !OnScreen(point)) {
@@ -166,7 +172,7 @@ namespace DirectTargetCast.Features {
             if (ReferenceEquals(uiHit, native.View) || ReferenceEquals(uiHit, native.View?.container_Card))
                 uiHit = HitWithoutHand(native, point);
             long id = Find(native, kind, allowed, point, mouse, uiHit,
-                out var row, out var actor, out bool valid, worldPicker: true);
+                out var row, out var actor, out bool valid, worldPicker: true, allowPlayerRows: allowPlayerRows);
             if (show) {
                 if (id == 0) Clear();
                 else SetHover(row, actor, valid);
@@ -288,7 +294,7 @@ namespace DirectTargetCast.Features {
 
         private long Find(NativeContext native, TargetKind kind, RepeatedField<long>? allowed, Vector2 screen,
             Vector3 worldScreen, GObject? hit, out UIBattleInfo_Button_PlayerInfo? row,
-            out CharacterAnimator? actor, out bool valid, bool allowMonster = true, bool worldPicker = false) {
+            out CharacterAnimator? actor, out bool valid, bool allowMonster = true, bool worldPicker = false, bool allowPlayerRows = true) {
             row = null; actor = null; valid = false;
             if (!OnScreen(screen)) return 0;
             bool blocked = Contains(native.View?.btn_Move, screen) || Contains(native.View?.com_Skill?.btn_Skill, screen);
@@ -309,6 +315,7 @@ namespace DirectTargetCast.Features {
             }
             long id = 0;
             if (row != null) {
+                if (!allowPlayerRows) { row = null; return 0; }
                 id = row.PlayerData?.player?.Id ?? 0L;
             } else if (nameplateId != 0) {
                 id = nameplateId;

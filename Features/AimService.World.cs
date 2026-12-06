@@ -57,7 +57,8 @@ namespace DirectTargetCast.Features {
         private void RecordWorldPress() {
             _worldPressed = true;
             _worldPressPoint = Stage.inst.touchPosition;
-            _worldPressBlocked = !WorldInputAvailable() || _worldPanel.ContainsPointer || IsPointerOnHandUi(_worldPressPoint);
+            _worldPressBlocked = !WorldInputAvailable() || _worldPanel.ContainsPointer || IsPointerOnHandUi(_worldPressPoint) ||
+                (_worldAimCard == null && _worldAimSkill == null && Targeting.IsActionListPointer(_native, _worldPressPoint));
         }
 
         private void OnWorldTargetTouchEnd(EventContext e) {
@@ -82,6 +83,9 @@ namespace DirectTargetCast.Features {
             _worldClickFrame = Time.frameCount;
             Vector2 point = Stage.inst.touchPosition;
             if (_worldPanel.ContainsPointer) return false;
+            if (_worldAimCard == null && _worldAimSkill == null && Targeting.IsActionListPointer(_native, point)) {
+                ClearWorldTargetSelection(); return false;
+            }
             if (_worldPressBlocked || !WorldInputAvailable() ||
                 (point - _worldPressPoint).sqrMagnitude > WorldClickThreshold * WorldClickThreshold) {
                 LogWorldClick("press_blocked_or_dragged"); return false;
@@ -104,7 +108,7 @@ namespace DirectTargetCast.Features {
                     if (handled) _worldConsumeFrame = Time.frameCount;
                     return handled;
                 }
-                var hit = _targeting.DetectPanelTarget(_native, TargetKind.Enemy, null, false);
+                var hit = _targeting.DetectPanelTarget(_native, TargetKind.Enemy, null, false, allowPlayerRows: false);
                 if (hit.Id != 0 && WorldTargetAvailable(hit.Id)) {
                     var cards = CollectCharacterTargetCards(hit.Id);
                     bool showSkill = CanUseWorldSkill(hit.Id, out _);
