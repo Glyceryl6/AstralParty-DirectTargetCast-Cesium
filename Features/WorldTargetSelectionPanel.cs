@@ -114,6 +114,7 @@ namespace DirectTargetCast.Features {
                     if (showSkill) BuildSkillButton(native);
                     _signature = signature;
                 }
+                if (showSkill) SyncSkillButton(native);
                 if (_titleText != title) {
                     _titleText = title;
                     _title!.text = "[color=#FFFFFF]" + title + "[/color]";
@@ -609,6 +610,25 @@ namespace DirectTargetCast.Features {
             _skillButton = component.btn_Skill;
             _dynamic.Add(component);
             _root!.AddChild(component);
+        }
+
+        private void SyncSkillButton(NativeContext native) {
+            var source = native.View?.com_Skill;
+            var sourceButton = source?.btn_Skill;
+            var component = _skillComponent;
+            if (source == null || sourceButton == null || component == null || component.isDisposed) return;
+            component.showCD.selectedIndex = source.showCD.selectedIndex;
+            component.txt_CD.text = source.txt_CD.text;
+            component.txt_CD.visible = source.txt_CD.visible;
+            component.di_zhezhao.visible = source.di_zhezhao.visible;
+            component.btn_Skill.title = sourceButton.title;
+            component.btn_Skill.selectedTitle = sourceButton.selectedTitle;
+            component.btn_Skill.selected = sourceButton.selected;
+            component.btn_Skill.grayed = sourceButton.grayed;
+            component.btn_Skill.touchable = sourceButton.touchable;
+            component.btn_Skill.tooltips = sourceButton.tooltips;
+            if (component.btn_Skill.txt_Name != null && sourceButton.txt_Name != null)
+                component.btn_Skill.txt_Name.text = sourceButton.txt_Name.text;
         }
 
         private static GButton? CloneNativeCloseButton() {
