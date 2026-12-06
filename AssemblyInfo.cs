@@ -2,8 +2,8 @@ using CesiumLoader.SDK.Manifests;
 
 [assembly: ModManifest(
     "效果牌与技能指向施放",
-    "1.5.2",
+    "1.6.0",
     "Glyceryl6",
-    "快捷效果牌与技能指向施放，支持独立配置怪物直接拖放和怪物预选列表。",
+    "点击地图上的怪物或地块，直接选择可用效果牌或建筑牌；符合条件时可直接发动主动技能。",
     Permissions = ModPermission.ReadGameState | ModPermission.GameActions | ModPermission.UI,
     SdkVersion = "4.1.14")]

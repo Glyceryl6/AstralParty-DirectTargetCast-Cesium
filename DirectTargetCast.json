@@ -1,9 +1,9 @@
 {
   "id": "DirectTargetCast",
   "name": "效果牌与技能指向施放",
-  "version": "1.5.2",
+  "version": "1.6.0",
   "author": "Glyceryl6",
-  "description": "效果牌与技能指向施放，支持怪物拖放及预选列表独立配置。",
+  "description": "点击地图上的怪物或地块，选择可用效果牌或建筑牌直接使用；符合条件时可直接发动主动技能。",
   "permissions": 7,
   "sdkVersion": "4.1.14",
   "dependencies": []
