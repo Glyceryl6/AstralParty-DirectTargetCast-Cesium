@@ -1,7 +1,7 @@
 {
   "id": "DirectTargetCast",
   "name": "效果牌与技能指向施放",
-  "version": "1.6.2",
+  "version": "1.6.3",
   "author": "Glyceryl6",
   "description": "点击地图上的怪物、队友或地块，选择可用效果牌或建筑牌直接使用；符合条件时可直接发动主动技能。",
   "permissions": 7,
