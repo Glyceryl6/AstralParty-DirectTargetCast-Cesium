@@ -8,7 +8,7 @@ using UnityEngine;
 namespace DirectTargetCast.Features {
     /// <summary>Own instance of the stock mark-line effect; never enters mark mode.</summary>
     internal sealed class SkillAimLine : IDisposable {
-        private UIExpressionWindow? _window;
+        private GRoot? _owner;
         private GGraph? _graph;
         private LineRenderer? _line;
         private Material? _material;
@@ -26,23 +26,24 @@ namespace DirectTargetCast.Features {
         internal void Update(Vector2 from, Vector2 to) {
             if (_fault) return;
             try {
-                var win = UIManager.inst.expression?.contentPane as UIExpressionWindow;
-                if (win == null || win.isDisposed || !win.onStage) { Hide(); return; }
-                _from = win.GlobalToLocal(from);
-                _to = win.GlobalToLocal(to);
-                if (!ReferenceEquals(win, _window) || _graph == null || _graph.isDisposed) {
+                var owner = GRoot.inst;
+                if (owner == null || owner.isDisposed || !owner.onStage) { Hide(); return; }
+                _from = owner.GlobalToLocal(from);
+                _to = owner.GlobalToLocal(to);
+                if (!ReferenceEquals(owner, _owner) || _graph == null || _graph.isDisposed) {
                     Dispose();
-                    _window = win;
-                    var stock = win.graph_Line;
+                    _owner = owner;
                     _graph = new GGraph { name = "DirectTargetCastNativeAimLine", touchable = false };
-                    _graph.SetSize(stock.width, stock.height);
-                    _graph.SetPivot(stock.pivotX, stock.pivotY, stock.pivotAsAnchor);
-                    _graph.SetXY(stock.x, stock.y);
-                    _graph.SetScale(stock.scaleX, stock.scaleY);
-                    // Same coordinate space and layer as ExpressionWindow's stock mark effect.
-                    win.AddChildAt(_graph, win.GetChildIndex(stock) + 1);
+                    _graph.SetXY(0f, 0f);
+                    _graph.SetSize(owner.width, owner.height);
+                    _graph.sortingOrder = 32761;
+                    // Attach the stock 1013 line to the root so it remains visible even
+                    // when the original expression/mark window is hidden.
+                    owner.AddChild(_graph);
                     _wanted = true;
                     Load(_graph);
+                } else if (_graph.width != owner.width || _graph.height != owner.height) {
+                    _graph.SetSize(owner.width, owner.height);
                 }
                 _wanted = true;
                 Draw();
@@ -114,7 +115,7 @@ namespace DirectTargetCast.Features {
         public void Dispose() {
             Hide();
             var graph = _graph; var material = _material;
-            _graph = null; _window = null; _line = null; _material = null;
+            _graph = null; _owner = null; _line = null; _material = null;
             _invalid = false; _hasStockMaterialColor = false;
             try {
                 if (graph != null && !graph.isDisposed) {

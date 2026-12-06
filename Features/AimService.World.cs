@@ -204,6 +204,8 @@ namespace DirectTargetCast.Features {
             Vector3 screen = camera.WorldToScreenPoint(position);
             if (screen.z <= 0f || float.IsNaN(screen.x) || float.IsNaN(screen.y) ||
                 screen.x < 0f || screen.x >= Screen.width || screen.y < 0f || screen.y >= Screen.height) return null;
+            // UIBattleInfoPanel uses the raw Screen coordinates (after Y inversion)
+            // with GComponent.GlobalToLocal; do not multiply by Stage/Screen ratios.
             return new Vector2(screen.x, Screen.height - screen.y);
         }
 
@@ -248,11 +250,19 @@ namespace DirectTargetCast.Features {
 
         private void TickWorldTargetSelection() {
             BindWorldInput();
+            if (_worldPanel.InputCaptured) MarkInputConsume.Consume();
             PollWorldInput();
             if (!_worldSession) return;
+            // Keep the connection attached to the target while the picker itself is being
+            // moved or resized. The pointer is captured by its title/edge handles, and the
+            // game map input remains consumed for the whole interaction.
+            if (_worldPanel.InputCaptured) { UpdateWorldPresentation(); return; }
             // Opening a panel consumes the native input for this frame. Do not mistake
             // our own suppression of the stock Buff click for a loss of card permission.
-            if (_worldClickFrame == Time.frameCount || MarkInputConsume.IsConsumed()) return;
+            if (_worldClickFrame == Time.frameCount || MarkInputConsume.IsConsumed()) {
+                UpdateWorldPresentation();
+                return;
+            }
             if (InputService.IsKeyDown(KeyCode.Escape) || InputService.IsMouseButtonPressed(1)) {
                 ClearWorldTargetSelection(); return;
             }
@@ -414,11 +424,13 @@ namespace DirectTargetCast.Features {
 
         private void SwitchToWorldRetarget() {
             _worldRetarget = true; _worldTargetCharacterId = 0; _worldTargetLand = null;
+            _worldPanel.SetTitle(Lang.Get("target_action_reselect"));
             ClearWorldRetargetAim(); _targeting.Clear(); _preview.Hide(); _worldHoverPreview.Hide();
         }
 
         private void StartWorldRetarget(UIHandCard_Button_Card? item, Skill? skill) {
             ClearWorldRetargetAim(); _worldHoverPreview.Hide();
+            _worldPanel.SetTitle(skill != null ? Lang.Get("target_action_skill_aim") : Lang.Get("target_action_reselect"));
             _worldAimCard = item; _worldAimGuid = item?.CardData?.Guid ?? 0;
             _worldAimSkill = skill; _worldAimFrame = Time.frameCount;
             UpdateWorldRetarget();

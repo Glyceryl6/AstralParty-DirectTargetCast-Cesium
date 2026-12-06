@@ -1,4 +1,5 @@
 using Core;
+using Core.Mark;
 using CesiumLoader.SDK.Inputs;
 using System;
 using System.Collections.Generic;
@@ -16,7 +17,7 @@ namespace DirectTargetCast.Features {
         private const float DefaultTileHeight = 172f;
         private const float Padding = 16f;
         private const float TitleHeight = 58f;
-        private const float SkillHeight = 46f;
+        private const float DragHeaderHeight = 64f;
         private const float Gap = 8f;
         private const float Edge = 12f;
         private const float Margin = 8f;
@@ -24,18 +25,15 @@ namespace DirectTargetCast.Features {
         private static readonly Color Border = new Color(.91f, .75f, .48f, 1f);
         private static readonly Color TileFill = new Color(.08f, .10f, .15f, .90f);
         private static readonly Color TileHover = new Color(.18f, .27f, .35f, .98f);
-        private static readonly Color SkillFill = new Color(.18f, .32f, .25f, .96f);
-        private static readonly Color SkillHover = new Color(.27f, .46f, .34f, 1f);
 
         private UIExpression_Com_Preview? _root;
         private GObject? _background;
         private UICom_BuffInfo? _buffBackground;
         private GGraph? _glowOuter, _glowInner;
-        private GGraph? _skillBackground;
-        private GTextField? _skillLabel;
+        private GComponent? _dragHandle;
         private readonly List<CardTile> _tiles = new List<CardTile>();
         private readonly List<ResizeHandle> _handles = new List<ResizeHandle>();
-        private bool _positioned, _hasAnchor, _userSized, _resizing;
+        private bool _positioned, _hasAnchor, _userSized, _resizing, _dragging;
         private Vector2 _anchor, _offset, _resizePointer, _resizeLastPointer;
         private Rect _resizeRect;
         private int _resizeX, _resizeY;
@@ -52,13 +50,15 @@ namespace DirectTargetCast.Features {
             internal bool Hover;
         }
         private sealed class ResizeHandle {
-            internal GGraph Graph = null!;
+            internal GComponent Graph = null!;
+            internal GGraph Visual = null!;
             internal int X, Y;
             internal bool Hover;
         }
         private GTextField? _title;
-        private GComponent? _skillButton;
-        private GComponent? _closeButton;
+        private GButton? _skillButton;
+        private UIHandCard_Com_Skill? _skillComponent;
+        private GButton? _closeButton;
         private readonly Dictionary<int, GObject> _aimOrigins = new Dictionary<int, GObject>();
         private readonly Dictionary<int, UIHandCard_Button_Card> _representatives = new Dictionary<int, UIHandCard_Button_Card>();
         private Action? _onClose;
@@ -77,11 +77,12 @@ namespace DirectTargetCast.Features {
         private Action? _onSkillSelected;
 
         internal bool Visible => _root != null && !_root.isDisposed && _root.onStage && _root.visible;
+        internal bool InputCaptured => _resizing || _dragging;
 
         internal bool ContainsPointer {
             get {
                 if (!Visible) return false;
-                if (_resizing) return true;
+                if (InputCaptured) return true;
                 Vector2 point = Stage.inst.touchPosition;
                 if (Targeting.Contains(_root, point)) return true;
                 GObject? target = GRoot.inst.touchTarget;
@@ -110,7 +111,7 @@ namespace DirectTargetCast.Features {
                     ClearDynamic();
                     long playerId = native.Self?.player?.Id ?? 0L;
                     foreach (var group in groups) BuildCard(native, group.Item, playerId, group.Count);
-                    if (showSkill) BuildSkillButton();
+                    if (showSkill) BuildSkillButton(native);
                     _signature = signature;
                 }
                 if (_titleText != title) {
@@ -150,8 +151,8 @@ namespace DirectTargetCast.Features {
                 _buffBackground.di.SetSize(_panelWidth, _panelHeight);
             }
             _title!.SetXY(Padding, 8f);
-            _title.SetSize(Mathf.Max(1f, _panelWidth - Padding * 2f - 36f), TitleHeight);
-            _closeButton!.SetXY(_panelWidth - Padding - 28f, 12f);
+            _title.SetSize(Mathf.Max(1f, _panelWidth - Padding * 2f - _closeButton!.width - 12f), TitleHeight);
+            _closeButton.SetXY(_panelWidth - Padding - _closeButton.width, Mathf.Max(0f, (TitleHeight - _closeButton.height) * .5f));
             float tileWidth = Mathf.Max(1f, (_panelWidth - Padding * 2f - (Columns - 1) * Gap) / Columns);
             float tileHeight = rows == 0 ? 0f : Mathf.Max(1f, (_panelHeight - chrome - (rows - 1) * Gap) / rows);
             for (int i = 0; i < _tiles.Count; i++) {
@@ -160,11 +161,18 @@ namespace DirectTargetCast.Features {
                 float left = (_panelWidth - rowCount * tileWidth - (rowCount - 1) * Gap) * .5f;
                 ResizeTile(_tiles[i], left + col * (tileWidth + Gap), Padding + TitleHeight + row * (tileHeight + Gap), tileWidth, tileHeight);
             }
-            if (_skillButton != null) {
-                _skillButton.SetXY(Padding, _panelHeight - Padding - SkillHeight);
-                _skillButton.SetSize(_panelWidth - Padding * 2f, SkillHeight);
-                _skillBackground!.DrawRect(_skillButton.width, SkillHeight, 1, Border, SkillFill);
-                _skillLabel!.SetSize(_skillButton.width - 12f, SkillHeight);
+            if (_skillComponent != null) {
+                float maxSkillWidth = Mathf.Max(1f, _panelWidth - Padding * 2f);
+                if (_skillComponent.width > maxSkillWidth)
+                    _skillComponent.SetSize(maxSkillWidth, _skillComponent.height);
+                _skillComponent.SetXY((_panelWidth - _skillComponent.width) * .5f,
+                    _panelHeight - Padding - _skillComponent.height);
+            }
+            if (_dragHandle != null) {
+                _dragHandle.SetXY(Padding, 0f);
+                _dragHandle.SetSize(Mathf.Max(1f, _panelWidth - Padding * 2f - (_closeButton?.width ?? 30f) - 8f), DragHeaderHeight);
+                _dragHandle.opaque = true;
+                _dragHandle.touchable = true;
             }
             // Decorative outline must not stop selection if a native mesh API is unavailable.
             try {
@@ -174,12 +182,13 @@ namespace DirectTargetCast.Features {
                 if (_glowOuter != null) _glowOuter.visible = false;
                 if (_glowInner != null) _glowInner.visible = false;
             }
-            _root.SetChildIndex(_closeButton, _root.numChildren - 1);
+            if (_dragHandle != null) _root.SetChildIndex(_dragHandle, _root.numChildren - 1);
             LayoutHandles();
+            if (_closeButton != null) _root.SetChildIndex(_closeButton, _root.numChildren - 1);
             if (_positioned) ClampPosition(_root.x, _root.y);
         }
 
-        private float ChromeHeight => Padding * 2f + TitleHeight + (_skillButton != null ? SkillHeight + Gap : 0f);
+        private float ChromeHeight => Padding * 2f + TitleHeight + (_skillComponent != null ? _skillComponent.height + Gap : 0f);
         private float MinimumHeight(int rows) => ChromeHeight + rows * 100f + Mathf.Max(0, rows - 1) * Gap;
 
         private void DrawGlow(GGraph? graph, float outside, Color color, float thickness) {
@@ -214,9 +223,14 @@ namespace DirectTargetCast.Features {
             if (_ownerWidth != _owner.width || _ownerHeight != _owner.height) Layout();
             if (_resizing) {
                 ResizeToPointer();
+                MarkInputConsume.Consume();
                 if (!InputService.IsMouseButtonHeld(0)) EndResize();
             }
-            if (!screenPoint.HasValue || _resizing) return;
+            if (_dragging) {
+                MarkInputConsume.Consume();
+                if (_root == null || !_root.dragging) EndDrag();
+            }
+            if (!screenPoint.HasValue || InputCaptured) return;
             Vector2 anchor = _owner.GlobalToLocal(screenPoint.Value);
             if (!_hasAnchor) { _anchor = anchor; _offset = _root.xy - anchor; _hasAnchor = true; }
             _anchor = anchor;
@@ -239,7 +253,7 @@ namespace DirectTargetCast.Features {
         }
 
         internal UIHandCard_Button_Card? HoveredCard() {
-            if (!Visible || _waiting || _resizing) return null;
+            if (!Visible || _waiting || InputCaptured) return null;
             Vector2 point = Stage.inst.touchPosition;
             foreach (var handle in _handles) if (Targeting.Contains(handle.Graph, point)) return null;
             foreach (var tile in _tiles)
@@ -248,23 +262,77 @@ namespace DirectTargetCast.Features {
             return null;
         }
 
+        private void BuildDragHandle() {
+            if (_root == null || _dragHandle != null) return;
+            var handle = new GComponent {
+                name = "DirectTargetCast.WindowDragHandle",
+                touchable = true,
+                opaque = true,
+                draggable = true
+            };
+            handle.SetXY(Padding, 0f);
+            handle.SetSize(Mathf.Max(1f, _panelWidth - Padding * 2f - 38f), DragHeaderHeight);
+            var hit = new GGraph { touchable = false };
+            hit.DrawRect(handle.width, handle.height, 0, Color.clear, new Color(1f, 1f, 1f, .02f));
+            handle.AddChild(hit);
+            handle.onDragStart.Add((EventContext e) => {
+                if (!Visible || _root == null || _owner == null || e.inputEvent == null || e.inputEvent.button != 0 || InputCaptured) {
+                    e.PreventDefault(); return;
+                }
+                _dragging = true;
+                _root.dragBounds = new Rect(Margin, Margin,
+                    Mathf.Max(1f, _owner.width - _panelWidth - Margin * 2f),
+                    Mathf.Max(1f, _owner.height - _panelHeight - Margin * 2f));
+                e.PreventDefault();
+                _root.StartDrag(e.inputEvent.touchId);
+                MarkInputConsume.Consume();
+                Stage.inst.CancelClick(e.inputEvent.touchId);
+            });
+            handle.onTouchBegin.Add((EventContext e) => {
+                if (e.inputEvent == null || e.inputEvent.button != 0) return;
+                MarkInputConsume.Consume();
+                e.CaptureTouch();
+            });
+            handle.onTouchMove.Add((EventContext e) => { if (_dragging) MarkInputConsume.Consume(); });
+            handle.onTouchEnd.Add((EventContext e) => {
+                if (e.inputEvent != null) Stage.inst.CancelClick(e.inputEvent.touchId);
+            });
+            _root.onDragMove.Add((EventCallback0)(() => { if (_dragging) MarkInputConsume.Consume(); }));
+            _root.onDragEnd.Add((EventCallback0)(() => { if (_dragging) EndDrag(); }));
+            _dragHandle = handle;
+            _root.AddChild(handle);
+        }
+
+        private void EndDrag() {
+            if (!_dragging) return;
+            _dragging = false;
+            if (_hasAnchor && _root != null) _offset = _root.xy - _anchor;
+        }
+
         private void BuildResizeHandles() {
             for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
                 if (x == 0 && y == 0) continue;
-                var handle = new ResizeHandle { X = x, Y = y, Graph = new GGraph { touchable = true } };
-                handle.Graph.name = "DirectTargetCast.Resize." + x + "." + y;
+                var component = new GComponent {
+                    name = "DirectTargetCast.Resize." + x + "." + y,
+                    touchable = true,
+                    opaque = true
+                };
+                var visual = new GGraph { touchable = false };
+                component.AddChild(visual);
+                var handle = new ResizeHandle { X = x, Y = y, Graph = component, Visual = visual };
                 handle.Graph.onTouchBegin.Add((EventContext e) => {
-                    if (!Visible || e.inputEvent == null || e.inputEvent.button != 0 || _owner == null || _root == null) return;
+                    if (!Visible || e.inputEvent == null || e.inputEvent.button != 0 || _owner == null || _root == null || InputCaptured) return;
                     _resizing = true; _resizeX = handle.X; _resizeY = handle.Y;
                     _resizePointer = _owner.GlobalToLocal(Stage.inst.touchPosition);
                     _resizeLastPointer = _resizePointer;
                     _resizeRect = new Rect(_root.x, _root.y, _panelWidth, _panelHeight);
-                    e.CaptureTouch(); e.StopPropagation();
+                    e.CaptureTouch(); e.StopPropagation(); e.PreventDefault();
+                    MarkInputConsume.Consume();
                     Stage.inst.CancelClick(e.inputEvent.touchId);
                 });
-                handle.Graph.onTouchMove.Add((EventContext e) => { if (_resizing) { ResizeToPointer(); e.StopPropagation(); } });
+                handle.Graph.onTouchMove.Add((EventContext e) => { if (_resizing) { ResizeToPointer(); MarkInputConsume.Consume(); e.StopPropagation(); e.PreventDefault(); } });
                 handle.Graph.onTouchEnd.Add((EventContext e) => {
-                    if (_resizing) { ResizeToPointer(); EndResize(); e.StopPropagation(); }
+                    if (_resizing) { ResizeToPointer(); EndResize(); MarkInputConsume.Consume(); e.StopPropagation(); e.PreventDefault(); }
                     if (e.inputEvent != null) Stage.inst.CancelClick(e.inputEvent.touchId);
                 });
                 handle.Graph.onRollOver.Add((EventCallback0)(() => { handle.Hover = true; DrawHandle(handle); }));
@@ -280,13 +348,16 @@ namespace DirectTargetCast.Features {
                 h.Graph.SetXY(h.X < 0 ? 0f : h.X > 0 ? _panelWidth - Edge : Edge,
                     h.Y < 0 ? 0f : h.Y > 0 ? _panelHeight - Edge : Edge);
                 h.Graph.SetSize(w, height);
+                h.Visual.SetSize(w, height);
                 DrawHandle(h);
                 _root!.SetChildIndex(h.Graph, _root.numChildren - 1);
             }
         }
         private static void DrawHandle(ResizeHandle h) {
-            Color tint = h.Hover ? new Color(1f, .86f, .48f, .40f) : new Color(1f, 1f, 1f, h.X == 1 && h.Y == 1 ? .18f : .003f);
-            h.Graph.DrawRect(h.Graph.width, h.Graph.height, 0, Color.clear, tint);
+            Color tint = h.Hover ? new Color(1f, .86f, .48f, .40f) : new Color(1f, 1f, 1f, .025f);
+            h.Visual.DrawRect(h.Graph.width, h.Graph.height, 0, Color.clear, tint);
+            h.Graph.opaque = true;
+            h.Graph.touchable = true;
         }
         private void ResizeToPointer() {
             if (!_resizing || _root == null || _owner == null) return;
@@ -350,11 +421,17 @@ namespace DirectTargetCast.Features {
             return card.CardData != null && _aimOrigins.TryGetValue(card.CardData.Guid, out var tile) && !tile.isDisposed ? tile : null;
         }
 
+        internal void SetTitle(string title) {
+            if (_title == null || _title.isDisposed) return;
+            _titleText = title ?? string.Empty;
+            _title.text = "[color=#FFFFFF]" + _titleText + "[/color]";
+        }
+
         internal void SetWaiting(bool waiting) {
             _waiting = waiting;
             if (_root == null || _root.isDisposed) return;
-            _root.alpha = waiting ? .70f : 1f;
-            _root.sortingOrder = waiting ? 0 : 32760;
+            _root.alpha = waiting ? .78f : 1f;
+            _root.sortingOrder = 32760;
             if (waiting) EndResize();
             if (waiting && _title != null) {
                 _title.text = Lang.Get("target_action_waiting");
@@ -413,6 +490,7 @@ namespace DirectTargetCast.Features {
             _title.singleLine = false;
             _title.color = Color.white;
             BuildCloseButton();
+            BuildDragHandle();
             BuildResizeHandles();
             _owner.AddChild(root);
             root.visible = false;
@@ -462,7 +540,7 @@ namespace DirectTargetCast.Features {
             var hit = new GGraph { name = "DirectTargetCast.WorldCardHit." + entry.Guid, touchable = true };
             entry.Hit = hit;
             hit.onClick.Set((EventCallback0)(() => {
-                if (Visible && !_waiting && !_resizing && !item.isDisposed && !item.IsRelease && item.CardData != null && item.CardData.Guid == entry.Guid)
+                if (Visible && !_waiting && !InputCaptured && !item.isDisposed && !item.IsRelease && item.CardData != null && item.CardData.Guid == entry.Guid)
                     _onCardSelected?.Invoke(item);
             }));
             hit.onRollOver.Add((EventCallback0)(() => { entry.Hover = true; PaintTile(entry); }));
@@ -491,55 +569,92 @@ namespace DirectTargetCast.Features {
             PaintTile(tile);
         }
 
-        private void BuildSkillButton() {
-            var button = new GComponent {
-                name = "DirectTargetCast.WorldSkillButton",
-                touchable = true,
-                opaque = true
-            };
-            button.SetSize(320f, SkillHeight);
-            var background = new GGraph { touchable = false };
-            background.SetSize(button.width, button.height);
-            background.DrawRect(button.width, button.height, 1, Border, SkillFill);
-            button.AddChild(background);
-            var label = new GTextField {
-                text = Lang.Get("target_action_skill_button"),
-                touchable = false,
-                autoSize = AutoSizeType.None,
-                singleLine = true,
-                align = AlignType.Center,
-                verticalAlign = VertAlignType.Middle,
-                color = Color.white
-            };
-            var format = label.textFormat;
-            format.size = 20;
-            format.bold = true;
-            label.textFormat = format;
-            label.SetSize(button.width - 12f, button.height);
-            label.SetXY(6f, 0f);
-            button.AddChild(label);
-            button.onRollOver.Add((EventCallback0)(() => background.DrawRect(button.width, button.height, 1, Border, SkillHover)));
-            button.onRollOut.Add((EventCallback0)(() => background.DrawRect(button.width, button.height, 1, Border, SkillFill)));
-            button.onClick.Set((EventCallback0)(() => { if (Visible && !_waiting && !_resizing) _onSkillSelected?.Invoke(); }));
-            _skillButton = button; _skillBackground = background; _skillLabel = label;
-            _dynamic.Add(button);
-            _root!.AddChild(button);
+        private void BuildSkillButton(NativeContext native) {
+            var source = native.View?.com_Skill;
+            var sourceButton = source?.btn_Skill;
+            if (source == null || source.isDisposed || sourceButton == null || sourceButton.isDisposed)
+                throw new InvalidOperationException(Lang.Get("error_native_skill_button_missing"));
+
+            // Clone the complete native HandCard_Com_Skill component, not just the
+            // button resource. This preserves the original button's package gears,
+            // cooldown overlay, label and pressed/disabled transitions.
+            var component = UIHandCard_Com_Skill.CreateInstance();
+            if (component == null || component.btn_Skill == null)
+                throw new InvalidOperationException(Lang.Get("error_native_skill_button_missing"));
+            component.name = "DirectTargetCast.NativeSkillComponent";
+            component.SetSize(source.width, source.height);
+            component.showCD.selectedIndex = source.showCD.selectedIndex;
+            component.txt_CD.text = source.txt_CD.text;
+            component.image_Tip.visible = false;
+            component.image_Hover.visible = false;
+            component.di_zhezhao.visible = source.di_zhezhao.visible;
+            component.txt_CD.visible = source.txt_CD.visible;
+            component.btn_Skill.title = sourceButton.title;
+            component.btn_Skill.selectedTitle = sourceButton.selectedTitle;
+            if (component.btn_Skill.txt_Name != null && sourceButton.txt_Name != null) {
+                component.btn_Skill.txt_Name.text = sourceButton.txt_Name.text;
+                component.btn_Skill.txt_Name.UBBEnabled = sourceButton.txt_Name.UBBEnabled;
+            }
+            component.btn_Skill.icon = sourceButton.icon;
+            component.btn_Skill.selectedIcon = sourceButton.selectedIcon;
+            component.btn_Skill.selected = sourceButton.selected;
+            component.btn_Skill.grayed = sourceButton.grayed;
+            component.btn_Skill.touchable = sourceButton.touchable;
+            component.btn_Skill.tooltips = sourceButton.tooltips;
+            component.btn_Skill.onClick.Set((EventCallback0)(() => {
+                if (Visible && !_waiting && !InputCaptured && component.btn_Skill.touchable && !component.btn_Skill.grayed)
+                    _onSkillSelected?.Invoke();
+            }));
+            _skillComponent = component;
+            _skillButton = component.btn_Skill;
+            _dynamic.Add(component);
+            _root!.AddChild(component);
+        }
+
+        private static GButton? CloneNativeCloseButton() {
+            GButton? Clone(GButton? source) {
+                if (source == null || source.isDisposed || string.IsNullOrEmpty(source.resourceURL)) return null;
+                try { return UIPackage.CreateObjectFromURL(source.resourceURL) as GButton; }
+                catch (Exception) { return null; }
+            }
+            GComponent? sample = null;
+            try {
+                if (UIPackage.GetByName("BattleRelicInfo") != null) {
+                    sample = UIBattleRelicInfoWindow.CreateInstance();
+                    var result = Clone((sample as UIBattleRelicInfoWindow)?.btn_Close);
+                    if (result != null) return result;
+                }
+            } catch (Exception) { }
+            finally { if (sample != null && !sample.isDisposed) sample.Dispose(); sample = null; }
+            try {
+                if (UIPackage.GetByName("Rule") != null) {
+                    sample = UIRuleWindow.CreateInstance();
+                    var result = Clone((sample as UIRuleWindow)?.btn_Close);
+                    if (result != null) return result;
+                }
+            } catch (Exception) { }
+            finally { if (sample != null && !sample.isDisposed) sample.Dispose(); sample = null; }
+            try {
+                if (UIPackage.GetByName("ActivityPopup") != null) {
+                    sample = UIActivityPopupWindow.CreateInstance();
+                    var result = Clone((sample as UIActivityPopupWindow)?.btn_Close);
+                    if (result != null) return result;
+                }
+            } catch (Exception) { }
+            finally { if (sample != null && !sample.isDisposed) sample.Dispose(); sample = null; }
+            return null;
         }
 
         private void BuildCloseButton() {
-            var button = new GComponent { name = "DirectTargetCast.WorldClose", touchable = true, opaque = true };
-            button.SetSize(26f, 26f);
-            var bg = new GGraph { touchable = false };
-            bg.SetSize(26f, 26f); bg.DrawRect(26f, 26f, 1, Border, TileFill);
-            button.AddChild(bg);
-            var label = new GTextField { text = "×", touchable = false, color = Color.white, align = AlignType.Center,
-                verticalAlign = VertAlignType.Middle, autoSize = AutoSizeType.Shrink };
-            var fmt = label.textFormat; fmt.size = 22; fmt.bold = true; label.textFormat = fmt;
-            label.SetSize(26f, 26f); button.AddChild(label);
+            var button = CloneNativeCloseButton();
+            if (button == null) throw new InvalidOperationException(Lang.Get("error_native_close_button_missing"));
+            button.name = "DirectTargetCast.NativeCloseButton";
+            if (button.width <= 0f || button.height <= 0f) button.SetSize(30f, 30f);
+            button.touchable = true;
+            button.tooltips = Lang.Get("target_action_close");
             button.onClick.Set((EventCallback0)(() => _onClose?.Invoke()));
-            button.onRollOver.Add((EventCallback0)(() => bg.DrawRect(26f, 26f, 1, Border, TileHover)));
-            button.onRollOut.Add((EventCallback0)(() => bg.DrawRect(26f, 26f, 1, Border, TileFill)));
-            _closeButton = button; _root!.AddChild(button);
+            _closeButton = button;
+            _root!.AddChild(button);
         }
 
         private void ClearDynamic() {
@@ -553,7 +668,8 @@ namespace DirectTargetCast.Features {
             _dynamic.Clear(); _tiles.Clear();
             _aimOrigins.Clear();
             _representatives.Clear();
-            _skillButton = null; _skillBackground = null; _skillLabel = null;
+            _skillButton = null;
+            _skillComponent = null;
         }
 
         private static void SetTouchableTree(GObject item, bool touchable) {
@@ -571,7 +687,7 @@ namespace DirectTargetCast.Features {
             _onSkillSelected = null;
             _onClose = null;
             _waiting = false;
-            EndResize(); _positioned = false; _hasAnchor = false;
+            EndResize(); EndDrag(); _positioned = false; _hasAnchor = false;
             foreach (var tile in _tiles) if (!tile.Root.isDisposed && tile.Hover) { tile.Hover = false; PaintTile(tile); }
         }
 
@@ -579,7 +695,7 @@ namespace DirectTargetCast.Features {
             ClearDynamic();
             var root = _root;
             _root = null; _background = null; _buffBackground = null; _glowOuter = null; _glowInner = null;
-            _title = null; _owner = null; _closeButton = null; _handles.Clear(); _positioned = false; _hasAnchor = false; _resizing = false;
+            _title = null; _owner = null; _closeButton = null; _dragHandle = null; _handles.Clear(); _positioned = false; _hasAnchor = false; _resizing = false; _dragging = false;
             _signature = string.Empty; _titleText = string.Empty; _panelWidth = 0f; _panelHeight = 0f;
             if (root != null && !root.isDisposed) {
                 try { root.RemoveFromParent(); root.Dispose(); } catch (Exception) { }
