@@ -56,7 +56,7 @@
   "log_skill_badge_unavailable": "Skill badge unavailable; skill targeting still works: ",
   "log_skill_cast_paused": "Skill targeting paused; use manually: ",
   "log_target_preview_unavailable": "Native target tooltip unavailable; casting still works: ",
-  "mod_description": "Click a monster or tile on the map to choose an available effect or building card; eligible skills can also be used directly.",
+  "mod_description": "Click a monster, teammate or tile on the map to choose an available effect or building card; eligible skills can also be used directly.",
   "mod_display_name": "Direct Target Casting",
   "panel_aim": "Aim at target",
   "panel_confirm": "Confirm use",
@@ -82,5 +82,9 @@
   "log_world_skill_failed": "Skill use from the target list failed: ",
   "log_world_card_failed": "Card use from the target list failed: ",
   "error_world_selection_create": "Could not create the target selection list",
-  "error_world_selection_target_lost": "The selected target is no longer available"
+  "error_world_selection_target_lost": "The selected target is no longer available",
+  "target_action_reselect": "Choose a card or skill, then aim at a new target",
+  "target_action_waiting": "Waiting for the game to finish the action…",
+  "config_world_diagnostics": "Log world target click detection and action state (diagnostics).",
+  "log_world_diagnostics": "World target diagnostics: "
 }

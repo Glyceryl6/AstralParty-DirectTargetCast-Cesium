@@ -41,11 +41,6 @@ namespace DirectTargetCast.Features {
         private int _lastDragEndFrame = -1;
         private static readonly FieldInfo? HandSlotPosition = typeof(UIHandCard_Button_Card).GetField(
             "CustomPosition", BindingFlags.Instance | BindingFlags.NonPublic);
-        private long _worldTargetMonsterId;
-        private UnitLand? _worldTargetLand;
-        private long _worldTargetSn;
-        private Vector2 _worldTargetAnchor;
-
         private bool TryGetCardAction(UIHandCard_Button_Card item, out Card? action, bool requireUsable = true) {
             action = null;
             if (item == null || item.isDisposed || item.CardData == null || item.IsRelease || _native.Cards == null || !_native.Cards.Contains(item) ||
@@ -131,10 +126,6 @@ namespace DirectTargetCast.Features {
                 item.onDragEnd.AddCapture(OnCardEnd);
                 item.onClick.AddCapture(OnHandCardClick);
                 if (!_boundCards.Contains(item)) _boundCards.Add(item);
-            }
-            if (!_worldClickBound) {
-                Stage.inst.onTouchEnd.AddCapture(OnWorldTargetTouchEnd);
-                _worldClickBound = true;
             }
             if (_handAimCard != null) { UpdateHandCardClickAim(); return; }
             var dragged = _dragCard;
@@ -514,229 +505,6 @@ namespace DirectTargetCast.Features {
                 item._config.IsContainMonster;
         }
 
-        private void OnWorldTargetTouchEnd(EventContext e) {
-            if (e.inputEvent == null || e.inputEvent.button != 0 || !_cardsEnabled || _cardFault || _disposed ||
-                _dragCard != null || _handAimCard != null || _aimSkill != null || GObject.draggingObject != null)
-                return;
-            if (_worldPanel.ContainsPointer) return;
-            try {
-                if (!_native.Refresh() || !_native.CanAct(_attempted)) {
-                    ClearWorldTargetSelection();
-                    return;
-                }
-
-                Vector2 point = Stage.inst.touchPosition;
-                if (IsPointerOnHandUi(point)) {
-                    ClearWorldTargetSelection();
-                    return;
-                }
-                var hit = _targeting.DetectPanelTarget(_native, TargetKind.Enemy, null, false);
-                if (hit.Id != 0) {
-                    var target = _native.Logic?.battle.GetPlayerDataById(hit.Id);
-                    if (target?.characterType == CharacterType.Monster && target.player != null && target.CharacterInst != null) {
-                        var cards = CollectMonsterTargetCards(hit.Id);
-                        if (cards.Count == 0) { ClearWorldTargetSelection(); return; }
-                        _worldTargetMonsterId = hit.Id;
-                        _worldTargetLand = null;
-                        _worldTargetSn = _native.Sn;
-                        _worldTargetAnchor = point;
-                        _targeting.SetPreviewMonsterHover(_native, hit.Id, true);
-                        _preview.Hide();
-                        bool showSkill = CanUseSkillOnMonster(hit.Id, out _);
-                        string name = CharacterHandle.GetCharacterName(target.player!.characterConfig.Id, target.characterType);
-                        name = (string.IsNullOrWhiteSpace(name) ? hit.Id.ToString() : name) +
-                            " (" + target.player.Hero.MonsterIndex + ")";
-                        ShowWorldTargetPanel(cards, name, showSkill, point);
-                        MarkInputConsume.Consume();
-                        Stage.inst.CancelClick(e.inputEvent.touchId);
-                        return;
-                    }
-                    // A click on a player or another character is not a land click.
-                    ClearWorldTargetSelection();
-                    return;
-                }
-
-                var land = _targeting.DetectPanelLand(_native, -1, false, false, out bool landValid);
-                if (land != null && landValid) {
-                    var cards = CollectLandTargetCards(land);
-                    if (cards.Count == 0) { ClearWorldTargetSelection(); return; }
-                    _worldTargetMonsterId = 0;
-                    _worldTargetLand = land;
-                    _worldTargetSn = _native.Sn;
-                    _worldTargetAnchor = point;
-                    _targeting.Clear();
-                    _targeting.HighlightLand(land);
-                    _preview.Hide();
-                    ShowWorldTargetPanel(cards, LandTargetName(land), false, point);
-                    MarkInputConsume.Consume();
-                    Stage.inst.CancelClick(e.inputEvent.touchId);
-                    return;
-                }
-                ClearWorldTargetSelection();
-            } catch (Exception ex) {
-                FailWorldTargetSelection(ex);
-            }
-        }
-
-        private bool IsPointerOnHandUi(Vector2 point) {
-            if (Targeting.Contains(_native.View?.container_Card, point) ||
-                Targeting.Contains(_native.View?.btn_Move, point) ||
-                Targeting.Contains(_native.View?.com_Skill?.btn_Skill, point)) return true;
-            if (_native.Cards != null) {
-                foreach (var item in _native.Cards)
-                    if (item != null && !item.isDisposed && Targeting.Contains(item, point)) return true;
-            }
-            return false;
-        }
-
-        private void TickWorldTargetSelection() {
-            if (!_worldPanel.Visible) return;
-            if (!_native.Refresh() || _native.Sn != _worldTargetSn || _native.Logic?.action?.playerAction != PlayerActionEnum.CARD ||
-                _native.Self?.Property?.HP.Value <= 0 || _native.Room == null || _native.Room._finishSn.Contains(_worldTargetSn) ||
-                !_native.View!.container_Card.touchable || GRoot.inst.hasModalWindow || GRoot.inst.modalWaiting ||
-                GRoot.inst.hasAnyPopup || UIManager.inst.cardWindow.isShowing || UIManager.inst.battleSelectMonster.isShowing ||
-                (!_native.Room.IsCampaign() && OperationTimer.GetOperateTimer(_worldTargetSn) == null)) {
-                ClearWorldTargetSelection();
-                return;
-            }
-            if (_worldTargetMonsterId != 0) {
-                var target = _native.Logic?.battle.GetPlayerDataById(_worldTargetMonsterId);
-                if (target?.characterType != CharacterType.Monster || target.player == null || target.CharacterInst == null) {
-                    ClearWorldTargetSelection(); return;
-                }
-                _targeting.SetPreviewMonsterHover(_native, _worldTargetMonsterId, true);
-            } else if (_worldTargetLand != null) {
-                _targeting.HighlightLand(_worldTargetLand);
-            } else ClearWorldTargetSelection();
-        }
-
-        private List<UIHandCard_Button_Card> CollectMonsterTargetCards(long targetId) {
-            var result = new List<UIHandCard_Button_Card>();
-            if (targetId == 0 || _native.Cards == null) return result;
-            foreach (var item in _native.Cards) {
-                if (item == null || item.isDisposed || item.IsRelease || item.CardData == null ||
-                    !GetCard(item, out var action, out _) || action == null || action is IChoiceEffectCard || !action.VailStatus()) continue;
-                var allowed = _native.CardTargets(action);
-                if (allowed != null && allowed.Contains(targetId)) result.Add(item);
-            }
-            return result;
-        }
-
-        private List<UIHandCard_Button_Card> CollectLandTargetCards(UnitLand land) {
-            var result = new List<UIHandCard_Button_Card>();
-            if (land == null || _native.Cards == null) return result;
-            foreach (var item in _native.Cards) {
-                if (item == null || item.isDisposed || item.IsRelease || item.CardData == null ||
-                    !GetLandCard(item, out var action, out bool building, out int range) || action == null ||
-                    !action.VailStatus() || !IsLandInRange(land, range)) continue;
-                if (building && !TryGetBuildingIds(land, out _)) continue;
-                result.Add(item);
-            }
-            return result;
-        }
-
-        private bool IsLandInRange(UnitLand land, int range) {
-            if (!SimpleSingletonProvider<LandManager>.hasInstance) return false;
-            if (range < 0) return true;
-            var origin = _native.Self?.CharacterInst?.standLand;
-            return origin != null && SimpleSingletonProvider<LandManager>.inst.CheckDistance(origin.Id, land.Id, range, 0);
-        }
-
-        private string LandTargetName(UnitLand land) {
-            string name = Lang.Format("target_land_name", land.Id);
-            try {
-                if (StaticConfigure.Land.InfoDict.TryGetValue((int)land.LandType, out var config) && config != null) {
-                    string configured = config.NameID.GetLocal(UIStringType.Land);
-                    if (!string.IsNullOrWhiteSpace(configured)) name = configured + " (" + land.Id + ")";
-                }
-            } catch (Exception) { }
-            return name.Replace('[', '［').Replace(']', '］');
-        }
-
-        private void ShowWorldTargetPanel(List<UIHandCard_Button_Card> cards, string targetName,
-            bool showSkill, Vector2 point) {
-            string redName = "[color=#FF6060]" + targetName.Replace('[', '［').Replace(']', '］') + "[/color]";
-            string title = Lang.Format("target_action_list_title", redName);
-            if (!_worldPanel.Show(_native, title, cards, showSkill,
-                OnWorldTargetCardSelected, UseWorldTargetSkill, point))
-                throw new InvalidOperationException(Lang.Get("error_world_selection_create"));
-        }
-
-        private void OnWorldTargetCardSelected(UIHandCard_Button_Card item) {
-            if (item == null || item.isDisposed || item.IsRelease || item.CardData == null ||
-                !_native.Refresh() || !_native.CanAct(_attempted) || _native.Sn != _worldTargetSn) {
-                ClearWorldTargetSelection(); return;
-            }
-            long targetId = _worldTargetMonsterId;
-            UnitLand? land = _worldTargetLand;
-            if (targetId != 0) {
-                var target = _native.Logic?.battle.GetPlayerDataById(targetId);
-                if (target?.characterType != CharacterType.Monster || target.player == null || target.CharacterInst == null ||
-                    !GetCard(item, out var action, out _) || action == null || action is IChoiceEffectCard || !action.VailStatus()) {
-                    ClearWorldTargetSelection(); return;
-                }
-                var allowed = _native.CardTargets(action);
-                if (allowed == null || !allowed.Contains(targetId)) { ClearWorldTargetSelection(); return; }
-                UseWorldTargetCard(item, targetId, null, null);
-                return;
-            }
-            if (land != null && GetLandCard(item, out var landAction, out bool building, out int range) &&
-                landAction != null && landAction.VailStatus() && IsLandInRange(land, range)) {
-                List<int>? buildingIds = null;
-                if (building && !TryGetBuildingIds(land, out buildingIds)) { ClearWorldTargetSelection(); return; }
-                UseWorldTargetCard(item, 0, land, buildingIds);
-                return;
-            }
-            ClearWorldTargetSelection();
-        }
-
-        private void UseWorldTargetCard(UIHandCard_Button_Card item, long targetId, UnitLand? land, List<int>? buildingIds) {
-            if (item.CardData == null || !_native.Refresh() || !_native.CanAct(_attempted) ||
-                _native.Cards == null || !_native.Cards.Contains(item)) { ClearWorldTargetSelection(); return; }
-            long sn = _native.Sn;
-            int guid = item.CardData.Guid;
-            int cardId = item._config.Id;
-            bool sent = false;
-            try {
-                item.CardScope(false);
-                _native.CloseCardPreview();
-                StopHandCardMotion(item);
-                ClearWorldTargetSelection();
-                _attempted = sn;
-                MarkInputConsume.Consume();
-                if (_native.View != null) _native.View.launchHotZone.selectedIndex = 0;
-                _native.Forbid();
-                _native.Self!.cardContainer.PreUseCardGuid = guid;
-                item.com_Card.visible = false;
-                _native.MoveUsedCard(item);
-                if (land != null) {
-                    _native.Logic!.card.RequestUseEffectCardC2S(sn, cardId, null,
-                        new List<int> { land.Id }, 0, buildingIds);
-                } else if (targetId != 0) {
-                    _native.Logic!.card.RequestUseEffectCardC2S(sn, cardId, new List<long> { targetId });
-                } else throw new InvalidOperationException(Lang.Get("error_world_selection_target_lost"));
-                sent = true;
-            } catch (Exception ex) {
-                if (!sent) {
-                    try { _native.RecoverBeforeSend(sn); } catch (Exception) { }
-                    if (!item.isDisposed) item.com_Card.visible = true;
-                }
-                SdkLog.Warn("DirectTargetCast", Lang.Get("log_world_card_failed") + ex.Message);
-                ClearWorldTargetSelection();
-            }
-        }
-
-        private void ClearWorldTargetSelection() {
-            _worldTargetMonsterId = 0;
-            _worldTargetLand = null;
-            _worldTargetSn = 0;
-            _worldTargetAnchor = Vector2.zero;
-            _worldPanel.Hide();
-            _targeting.Clear();
-            _preview.Hide();
-            ClearBuildingPreview();
-        }
-
         // Returns true only when the pointer is over an actual row in the native
         // BattlePreMonsterWindow list. The preview list is read-only (targetCount=0),
         // so use its displayed item bounds instead of enabling its click handlers.
@@ -1042,13 +810,9 @@ namespace DirectTargetCast.Features {
             item.onDragMove.Remove(OnCardMove); item.onDragEnd.RemoveCapture(OnCardEnd);
             item.onClick.RemoveCapture(OnHandCardClick);
         }
-        private void ClearCards() {
+        private void ClearCards(bool preserveWorld = false) {
             ReleaseCardDragLock(); CancelCardAim(resumeNativeDrag: true); ClearHandCardAim();
-            ClearWorldTargetSelection();
-            if (_worldClickBound) {
-                try { Stage.inst.onTouchEnd.RemoveCapture(OnWorldTargetTouchEnd); } catch (Exception) { }
-                _worldClickBound = false;
-            }
+            if (!preserveWorld) { ClearWorldTargetSelection(); UnbindWorldInput(); }
             foreach (var item in _boundCards) Unbind(item);
             _boundCards.Clear();
         }

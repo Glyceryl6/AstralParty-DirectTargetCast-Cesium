@@ -491,35 +491,36 @@ namespace DirectTargetCast.Features {
             } finally { if (!keepAim) ClearSkillAim(); }
         }
 
-        private bool CanUseSkillOnMonster(long targetId, out Skill? skill) {
+        private bool CanUseWorldSkill(long targetId, out Skill? skill) {
             skill = null;
-            if (!_skillsEnabled || _skillFault || targetId == 0 || !GetSkill(out skill, out var rule) ||
-                skill == null || rule == null || (rule.Kind != TargetKind.Monster && rule.Kind != TargetKind.Enemy) ||
-                !SkillReady(skill, true)) return false;
+            if (!_skillsEnabled || _skillFault || !GetSkill(out skill, out var rule) ||
+                skill == null || rule == null || !SkillReady(skill, true)) return false;
             var allowed = _native.SkillTargets(skill);
-            return allowed != null && allowed.Contains(targetId);
+            if (allowed == null) return false;
+            if (targetId != 0) return WorldTargetAvailable(targetId) && allowed.Contains(targetId);
+            foreach (long id in allowed) if (WorldTargetAvailable(id)) return true;
+            return false;
         }
 
         private void UseWorldTargetSkill() {
-            long targetId = _worldTargetMonsterId;
-            long sn = _worldTargetSn;
-            if (targetId == 0 || !_native.Refresh() || !_native.CanAct(_attempted) || _native.Sn != sn ||
-                !CanUseSkillOnMonster(targetId, out var skill) || skill == null ||
-                _native.Logic?.battle.GetPlayerDataById(targetId)?.characterType != CharacterType.Monster ||
-                _native.Logic?.battle.GetPlayerDataById(targetId)?.player == null) {
-                ClearWorldTargetSelection();
-                return;
-            }
-
-            bool locked = false, sent = false;
             try {
-                var rule = _rules.Skills[skill.skillId];
-                var allowed = _native.SkillTargets(skill);
-                if (allowed == null || !allowed.Contains(targetId) || !SkillReady(skill, true)) {
-                    ClearWorldTargetSelection();
+                if (!_worldSession || _worldWaiting || !_native.Refresh() || !CanWorldAct() ||
+                    _native.Sn != _worldTargetSn || !CanUseWorldSkill(_worldTargetCharacterId, out var skill) || skill == null) return;
+                if (_worldTargetCharacterId == 0) {
+                    StartWorldRetarget(null, skill);
                     return;
                 }
-                ClearWorldTargetSelection();
+                SendWorldSkill(skill, _worldTargetCharacterId);
+            } catch (Exception ex) { FailWorldTargetSelection(ex); }
+        }
+
+        private void SendWorldSkill(Skill skill, long targetId) {
+            if (!CanWorldAct() || !CanUseWorldSkill(targetId, out var current) || !ReferenceEquals(skill, current)) return;
+            long sn = _native.Sn;
+            bool locked = false, sendStarted = false;
+            try {
+                var rule = _rules.Skills[skill.skillId];
+                BeginWorldWait(sn, targetId, null);
                 _attempted = sn;
                 MarkInputConsume.Consume();
                 _native.Forbid();
@@ -529,11 +530,11 @@ namespace DirectTargetCast.Features {
                 var nativeButton = _native.View!.com_Skill.btn_Skill;
                 nativeButton.touchable = false;
                 nativeButton.grayed = true;
-                sent = true;
+                sendStarted = true;
                 skill.RequestReleaseSkillBySelectTarget(sn, new List<long> { targetId });
                 if (rule.Kind == TargetKind.Player) _native.Logic!.action.playerAction = PlayerActionEnum.NONE;
             } catch (Exception ex) {
-                if (locked && !sent) {
+                if (locked && !sendStarted) {
                     try { _native.RecoverBeforeSend(sn); } catch (Exception) { }
                 }
                 SdkLog.Warn("DirectTargetCast", Lang.Get("log_world_skill_failed") + ex.Message);

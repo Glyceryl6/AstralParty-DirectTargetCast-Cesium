@@ -47,6 +47,10 @@ namespace DirectTargetCast {
                     Lang.For("zh_cn", "config_monster_preselect"),
                     Lang.For("zh_tw", "config_monster_preselect"),
                     Lang.For("en_us", "config_monster_preselect")));
+                config.SetDefault("debug.world_selection", false, ConfigDoc.Of(
+                    Lang.For("zh_cn", "config_world_diagnostics"),
+                    Lang.For("zh_tw", "config_world_diagnostics"),
+                    Lang.For("en_us", "config_world_diagnostics")));
                 config.SaveIfDirty();
                 _config = config;
                 ReloadConfiguration();
@@ -65,7 +69,8 @@ namespace DirectTargetCast {
                 _config.GetBool("cards.enabled", true),
                 _config.GetBool("skills.enabled", true),
                 _config.GetBool("cards.drag.monster_direct.enabled", true),
-                _config.GetBool("cards.drag.monster_preselect.enabled", true));
+                _config.GetBool("cards.drag.monster_preselect.enabled", true),
+                _config.GetBool("debug.world_selection", false));
         }
 
         public override void OnConfigChanged() {

@@ -29,6 +29,16 @@ namespace DirectTargetCast.Features {
         private GObject? _background;
         private GTextField? _title;
         private GComponent? _skillButton;
+        private GComponent? _closeButton;
+        private readonly Dictionary<int, GObject> _aimOrigins = new Dictionary<int, GObject>();
+        private readonly Dictionary<int, UIHandCard_Button_Card> _representatives = new Dictionary<int, UIHandCard_Button_Card>();
+        private Action? _onClose;
+        private bool _waiting;
+        private sealed class CardGroup {
+            internal UIHandCard_Button_Card Item = null!;
+            internal int Count;
+            internal string Key = string.Empty;
+        }
         private readonly List<GObject> _dynamic = new List<GObject>();
         private GRoot? _owner;
         private string _signature = string.Empty;
@@ -53,18 +63,21 @@ namespace DirectTargetCast.Features {
 
         internal bool Show(NativeContext native, string title,
             IReadOnlyList<UIHandCard_Button_Card> cards, bool showSkill,
-            Action<UIHandCard_Button_Card> onCardSelected, Action onSkillSelected, Vector2 screenPoint) {
-            if (native == null || native.Logic == null || cards == null || cards.Count == 0) {
+            Action<UIHandCard_Button_Card> onCardSelected, Action onSkillSelected, Action onClose, Vector2 screenPoint) {
+            if (native == null || native.Logic == null || cards == null || (cards.Count == 0 && !showSkill)) {
                 Hide(); return false;
             }
             if (!EnsureRoot()) return false;
             try {
-                string signature = MakeSignature(cards, showSkill);
+                var groups = GroupCards(native, cards);
+                string signature = MakeSignature(groups, showSkill);
                 _onCardSelected = onCardSelected;
                 _onSkillSelected = onSkillSelected;
-                if (signature != _signature || _dynamic.Count == 0) {
+                _onClose = onClose;
+                _waiting = false;
+                if (signature != _signature || _dynamic.Count == 0 || !SameRepresentatives(groups)) {
                     ClearDynamic();
-                    int rows = Mathf.CeilToInt(cards.Count / (float)Columns);
+                    int rows = Mathf.CeilToInt(groups.Count / (float)Columns);
                     float gridHeight = rows * TileHeight + Mathf.Max(0, rows - 1) * 6f;
                     float skillHeight = showSkill ? SkillHeight + 10f : 0f;
                     float width = Padding * 2f + Columns * TileWidth + (Columns - 1) * 6f;
@@ -73,10 +86,9 @@ namespace DirectTargetCast.Features {
                     _panelWidth = width;
                     _panelHeight = height;
                     long playerId = native.Self?.player?.Id ?? 0L;
-                    for (int i = 0; i < cards.Count; i++) {
-                        var item = cards[i];
-                        if (item == null || item.isDisposed || item.CardData == null || item.IsRelease) continue;
-                        BuildCard(native, item, playerId, i % Columns, i / Columns,
+                    for (int i = 0; i < groups.Count; i++) {
+                        var group = groups[i];
+                        BuildCard(native, group.Item, playerId, group.Count, i % Columns, i / Columns,
                             Padding, Padding + TitleHeight + 5f);
                     }
                     if (showSkill) BuildSkillButton(width, Padding + TitleHeight + 5f + gridHeight + 8f);
@@ -89,7 +101,10 @@ namespace DirectTargetCast.Features {
                 _root!.SetSize(_panelWidth, _panelHeight);
                 _background!.SetSize(_panelWidth, _panelHeight);
                 _title!.SetXY(Padding, 5f);
-                _title.SetSize(_panelWidth - Padding * 2f, TitleHeight);
+                _title.SetSize(_panelWidth - Padding * 2f - 28f, TitleHeight);
+                _closeButton!.SetXY(_panelWidth - Padding - 26f, 10f);
+                _root.SetChildIndex(_closeButton, _root.numChildren - 1);
+                _root.alpha = 1f;
                 Position(screenPoint);
                 _root.visible = true;
                 _root.sortingOrder = 32760;
@@ -116,24 +131,66 @@ namespace DirectTargetCast.Features {
             _root.SetXY(x, y);
         }
 
-        private static string MakeSignature(IReadOnlyList<UIHandCard_Button_Card> cards, bool showSkill) {
-            var values = new List<string>(cards.Count + 1) { showSkill ? "skill" : "no-skill" };
+        private static List<CardGroup> GroupCards(NativeContext native, IReadOnlyList<UIHandCard_Button_Card> cards) {
+            var groups = new List<CardGroup>();
+            var byKey = new Dictionary<string, CardGroup>(StringComparer.Ordinal);
+            long playerId = native.Self?.player?.Id ?? 0L;
             foreach (var item in cards) {
                 if (item == null || item.isDisposed || item.IsRelease || item.CardData == null) continue;
-                values.Add(item.CardData.Guid + ":" + item._config.Id);
+                var data = item.CardData;
+                var action = native.Logic!.card.cardActions.TryGetValue(item._config.Id, out var found) ? found : null;
+                int cost = action != null ? action.GetCostValue(playerId, data) : item._config.Cost;
+                string description = action != null ? action.CardDescription(playerId, data) : string.Empty;
+                // Do not merge a temporary, purified or differently priced card with a normal one.
+                string key = data.CardId + ":" + data.IsTemp + ":" + data.PurifyNum + ":" + cost + ":" + description;
+                if (!byKey.TryGetValue(key, out var group)) {
+                    group = new CardGroup { Item = item, Count = 0, Key = key };
+                    byKey.Add(key, group); groups.Add(group);
+                }
+                group.Count++;
             }
-            values.Sort(StringComparer.Ordinal);
+            return groups;
+        }
+
+        private bool SameRepresentatives(List<CardGroup> groups) {
+            if (_representatives.Count != groups.Count) return false;
+            foreach (var group in groups)
+                if (!_representatives.TryGetValue(group.Item.CardData.Guid, out var item) || !ReferenceEquals(item, group.Item)) return false;
+            return true;
+        }
+
+        private static string MakeSignature(List<CardGroup> groups, bool showSkill) {
+            var values = new List<string>(groups.Count + 2) { Lang.Code, showSkill ? "skill" : "no-skill" };
+            foreach (var group in groups)
+                values.Add(group.Item.CardData.Guid + ":" + group.Count + ":" + group.Key);
             return string.Join(";", values);
+        }
+
+        internal GObject? GetAimOrigin(UIHandCard_Button_Card? card) {
+            if (card == null) return _skillButton;
+            return card.CardData != null && _aimOrigins.TryGetValue(card.CardData.Guid, out var tile) && !tile.isDisposed ? tile : null;
+        }
+
+        internal void SetWaiting(bool waiting) {
+            _waiting = waiting;
+            if (_root == null || _root.isDisposed) return;
+            _root.alpha = waiting ? .70f : 1f;
+            _root.sortingOrder = waiting ? 0 : 32760;
+            if (waiting && _title != null) {
+                _title.text = Lang.Get("target_action_waiting");
+                _titleText = string.Empty;
+            }
         }
 
         private bool EnsureRoot() {
             if (_root != null && !_root.isDisposed && _owner == GRoot.inst && _root.parent == _owner &&
-                _title != null && !_title.isDisposed && _background != null && !_background.isDisposed) return true;
+                _title != null && !_title.isDisposed && _background != null && !_background.isDisposed && _closeButton != null && !_closeButton.isDisposed) return true;
             DisposeRoot();
             _owner = GRoot.inst;
             if (_owner == null || _owner.width < 180f || _owner.height < 160f) return false;
-            var stock = (UIManager.inst.expression?.contentPane as UIExpressionWindow)?.com_ChatMenu?.com_Preview;
-            if (stock == null || stock.isDisposed) return false;
+            // The stock package can be loaded even if the mark menu has never opened.
+            // Do not require an existing instance of the mark HUD.
+            if (UIPackage.GetByName("Expression") == null) return false;
             var root = UIExpression_Com_Preview.CreateInstance();
             if (root == null || root.txt_Tip == null || root.numChildren == 0) return false;
             root.name = "DirectTargetCast.WorldTargetSelection";
@@ -147,12 +204,13 @@ namespace DirectTargetCast.Features {
             _title.UBBEnabled = true;
             _title.autoSize = AutoSizeType.Shrink;
             _title.singleLine = true;
+            BuildCloseButton();
             _owner.AddChild(root);
             root.visible = false;
             return true;
         }
 
-        private void BuildCard(NativeContext native, UIHandCard_Button_Card item, long playerId,
+        private void BuildCard(NativeContext native, UIHandCard_Button_Card item, long playerId, int count,
             int column, int row, float left, float top) {
             var tile = new GComponent {
                 name = "DirectTargetCast.WorldCard." + item.CardData.Guid,
@@ -161,7 +219,7 @@ namespace DirectTargetCast.Features {
             };
             tile.SetSize(TileWidth, TileHeight);
             float x = left + column * (TileWidth + 6f);
-            float y = top + row * TileHeight;
+            float y = top + row * (TileHeight + 6f);
             tile.SetXY(x, y);
 
             var tileBackground = new GGraph { touchable = false };
@@ -197,6 +255,20 @@ namespace DirectTargetCast.Features {
             visual.SetXY((TileWidth - renderedWidth) * .5f, (TileHeight - renderedHeight) * .5f);
             tile.AddChild(visual);
 
+            if (count > 1) {
+                var countBack = new GGraph { touchable = false };
+                countBack.SetSize(38f, 25f);
+                countBack.SetXY(2f, TileHeight - 27f);
+                countBack.DrawRect(38f, 25f, 1, Border, new Color(.10f, .10f, .12f, .94f));
+                tile.AddChild(countBack);
+                var amount = new GTextField {
+                    touchable = false, text = "×" + count, color = new Color(1f, .83f, .42f),
+                    align = AlignType.Center, verticalAlign = VertAlignType.Middle, autoSize = AutoSizeType.Shrink, singleLine = true
+                };
+                var amountFormat = amount.textFormat; amountFormat.size = 20; amountFormat.bold = true; amount.textFormat = amountFormat;
+                amount.SetSize(38f, 25f); amount.SetXY(2f, TileHeight - 27f);
+                tile.AddChild(amount);
+            }
             var frame = new GGraph { touchable = false };
             frame.SetSize(TileWidth, TileHeight);
             frame.DrawRect(TileWidth, TileHeight, 2, Border, Color.clear);
@@ -209,8 +281,9 @@ namespace DirectTargetCast.Features {
             };
             hit.SetSize(TileWidth, TileHeight);
             hit.DrawRect(TileWidth, TileHeight, 1, Color.clear, new Color(1f, 1f, 1f, .002f));
+            int capturedGuid = item.CardData.Guid;
             hit.onClick.Set((EventCallback0)(() => {
-                if (Visible && !item.isDisposed && !item.IsRelease && item.CardData != null)
+                if (Visible && !_waiting && !item.isDisposed && !item.IsRelease && item.CardData != null && item.CardData.Guid == capturedGuid)
                     _onCardSelected?.Invoke(item);
             }));
             hit.onRollOver.Add((EventCallback0)(() => {
@@ -223,6 +296,8 @@ namespace DirectTargetCast.Features {
             }));
             tile.AddChild(hit);
             _dynamic.Add(tile);
+            _aimOrigins[capturedGuid] = tile;
+            _representatives[capturedGuid] = item;
             _root!.AddChild(tile);
         }
 
@@ -256,10 +331,26 @@ namespace DirectTargetCast.Features {
             button.AddChild(label);
             button.onRollOver.Add((EventCallback0)(() => background.DrawRect(button.width, button.height, 1, Border, SkillHover)));
             button.onRollOut.Add((EventCallback0)(() => background.DrawRect(button.width, button.height, 1, Border, SkillFill)));
-            button.onClick.Set((EventCallback0)(() => _onSkillSelected?.Invoke()));
+            button.onClick.Set((EventCallback0)(() => { if (Visible && !_waiting) _onSkillSelected?.Invoke(); }));
             _skillButton = button;
             _dynamic.Add(button);
             _root!.AddChild(button);
+        }
+
+        private void BuildCloseButton() {
+            var button = new GComponent { name = "DirectTargetCast.WorldClose", touchable = true, opaque = true };
+            button.SetSize(26f, 26f);
+            var bg = new GGraph { touchable = false };
+            bg.SetSize(26f, 26f); bg.DrawRect(26f, 26f, 1, Border, TileFill);
+            button.AddChild(bg);
+            var label = new GTextField { text = "×", touchable = false, color = Color.white, align = AlignType.Center,
+                verticalAlign = VertAlignType.Middle, autoSize = AutoSizeType.Shrink };
+            var fmt = label.textFormat; fmt.size = 22; fmt.bold = true; label.textFormat = fmt;
+            label.SetSize(26f, 26f); button.AddChild(label);
+            button.onClick.Set((EventCallback0)(() => _onClose?.Invoke()));
+            button.onRollOver.Add((EventCallback0)(() => bg.DrawRect(26f, 26f, 1, Border, TileHover)));
+            button.onRollOut.Add((EventCallback0)(() => bg.DrawRect(26f, 26f, 1, Border, TileFill)));
+            _closeButton = button; _root!.AddChild(button);
         }
 
         private void ClearDynamic() {
@@ -271,6 +362,8 @@ namespace DirectTargetCast.Features {
                 }
             }
             _dynamic.Clear();
+            _aimOrigins.Clear();
+            _representatives.Clear();
             _skillButton = null;
         }
 
@@ -287,12 +380,14 @@ namespace DirectTargetCast.Features {
             if (_root != null && !_root.isDisposed) _root.visible = false;
             _onCardSelected = null;
             _onSkillSelected = null;
+            _onClose = null;
+            _waiting = false;
         }
 
         private void DisposeRoot() {
             ClearDynamic();
             var root = _root;
-            _root = null; _background = null; _title = null; _owner = null;
+            _root = null; _background = null; _title = null; _owner = null; _closeButton = null;
             _signature = string.Empty; _titleText = string.Empty; _panelWidth = 0f; _panelHeight = 0f;
             if (root != null && !root.isDisposed) {
                 try { root.RemoveFromParent(); root.Dispose(); } catch (Exception) { }

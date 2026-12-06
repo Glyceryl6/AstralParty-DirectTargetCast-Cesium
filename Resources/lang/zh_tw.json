@@ -56,7 +56,7 @@
   "log_skill_badge_unavailable": "技能目標圖示暫不可用，不影響技能指向施放：",
   "log_skill_cast_paused": "技能快捷施放已暫停，請手動操作：",
   "log_target_preview_unavailable": "原版目標提示暫不可用，不影響快捷施放：",
-  "mod_description": "點擊地圖上的怪物或地塊，直接選擇可用的效果牌、建築牌；符合條件時也可直接發動技能。",
+  "mod_description": "點擊地圖上的怪物、隊友或地塊，直接選擇可用的效果牌、建築牌；符合條件時也可直接發動技能。",
   "mod_display_name": "效果牌與技能指向施放",
   "panel_aim": "請指向目標",
   "panel_confirm": "確認使用",
@@ -82,5 +82,9 @@
   "log_world_skill_failed": "目標清單中的技能施放失敗：",
   "log_world_card_failed": "目標清單中的卡牌使用失敗：",
   "error_world_selection_create": "無法建立目標選擇清單",
-  "error_world_selection_target_lost": "目標已失效，無法使用卡牌"
+  "error_world_selection_target_lost": "目標已失效，無法使用卡牌",
+  "target_action_reselect": "選擇卡牌或技能，然後重新選擇目標",
+  "target_action_waiting": "等待原版出牌結果…",
+  "config_world_diagnostics": "記錄地圖目標列表的點擊偵測與操作狀態（排查用）",
+  "log_world_diagnostics": "地圖目標診斷："
 }

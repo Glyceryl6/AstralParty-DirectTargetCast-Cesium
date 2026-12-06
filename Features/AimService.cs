@@ -18,12 +18,13 @@ namespace DirectTargetCast.Features {
         private long _attempted, _roomId, _roomTime;
         private UIHandCardPanel? _attachedView;
         private bool _cardFault, _skillFault;
-        private bool _worldClickBound;
+        private bool _worldClickBound, _worldDiagnostics;
 
         internal AimService(TargetRules rules) { _rules = rules; }
 
-        internal void Configure(bool cards, bool skills, bool monsterDirectDragEnabled, bool monsterPreselectEnabled) {
-            if (!cards) ClearCards();
+        internal void Configure(bool cards, bool skills, bool monsterDirectDragEnabled, bool monsterPreselectEnabled, bool worldDiagnostics) {
+            if (_cardsEnabled != cards || _skillsEnabled != skills) ClearWorldTargetSelection();
+            if (!cards) ClearCards(preserveWorld: true);
             if (!skills) ClearSkillAim();
             if (!skills) RemoveSkillHooks();
             if (_monsterDirectDragEnabled != monsterDirectDragEnabled || _monsterPreselectEnabled != monsterPreselectEnabled)
@@ -32,15 +33,20 @@ namespace DirectTargetCast.Features {
             _skillsEnabled = skills;
             _monsterDirectDragEnabled = monsterDirectDragEnabled;
             _monsterPreselectEnabled = monsterPreselectEnabled;
-            if (!cards) ClearWorldTargetSelection();
+            _worldDiagnostics = worldDiagnostics;
+            if (!cards && !skills) { ClearWorldTargetSelection(); UnbindWorldInput(); }
         }
 
         internal void Tick() {
             if (_disposed) return;
             ReleaseCardDragLock();
-            if (_cardFault && _boundCards.Count > 0) ClearCards();
+            if (_cardFault && _boundCards.Count > 0) ClearCards(preserveWorld: true);
             if (_skillFault && _skillButton != null) RemoveSkillHooks();
             if (!_native.Refresh()) {
+                if (KeepWaitingWithoutHand()) {
+                    if (InputService.IsKeyDown(KeyCode.Escape) || InputService.IsMouseButtonPressed(1)) ClearWorldTargetSelection();
+                    return;
+                }
                 Detach(preserveSkillVisual: true);
                 if (_skillsEnabled && !_skillFault) {
                     try { RefreshSkillButtonVisual(); } catch (Exception ex) { FailSkill(ex); }
@@ -50,14 +56,15 @@ namespace DirectTargetCast.Features {
             if (_roomId != _native.Room!.Id || _roomTime != _native.Room.CreateTime) {
                 Detach(); _roomId = _native.Room.Id; _roomTime = _native.Room.CreateTime; _attempted = 0;
             }
-            if (!ReferenceEquals(_attachedView, _native.View)) { Detach(); _attachedView = _native.View; }
+            if (!ReferenceEquals(_attachedView, _native.View)) {
+                Detach(preserveWorld: KeepWaitingWithoutHand()); _attachedView = _native.View;
+            }
             if (_cardsEnabled && !_cardFault) {
                 try { TickCards(); } catch (Exception ex) { FailCard(ex); }
+            } else if (_boundCards.Count != 0) ClearCards(preserveWorld: true);
+            if ((_cardsEnabled && !_cardFault) || (_skillsEnabled && !_skillFault)) {
                 try { TickWorldTargetSelection(); } catch (Exception ex) { FailWorldTargetSelection(ex); }
-            } else {
-                ClearCards();
-                ClearWorldTargetSelection();
-            }
+            } else { ClearWorldTargetSelection(); UnbindWorldInput(); }
             if (_skillsEnabled && !_skillFault) {
                 try { TickSkills(); RefreshSkillButtonVisual(); } catch (Exception ex) { FailSkill(ex); }
             } else RestoreSkillButtonVisual();
@@ -81,9 +88,11 @@ namespace DirectTargetCast.Features {
             SdkLog.Warn("DirectTargetCast", Lang.Get("log_world_selection_unavailable") + ex.Message);
         }
 
-        private void Detach(bool preserveSkillVisual = false) {
-            ClearCards();
-            ClearWorldTargetSelection();
+        private void Detach(bool preserveSkillVisual = false, bool preserveWorld = false) {
+            ClearCards(preserveWorld);
+            if (!preserveWorld) ClearWorldTargetSelection();
+            UnbindWorldInput();
+            _worldLine.Dispose();
             _cardLine.Dispose(); _cardVisual.Dispose(); RemoveSkillHooks(restoreVisual: !preserveSkillVisual);
             ClearSkillAim(); _targeting.DisposeLandVisual(); _preview.Dispose(); _attachedView = null;
         }
