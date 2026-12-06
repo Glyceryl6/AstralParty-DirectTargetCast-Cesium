@@ -58,7 +58,7 @@ namespace DirectTargetCast.Features {
         private GTextField? _title;
         private GButton? _skillButton;
         private UIHandCard_Com_Skill? _skillComponent;
-        private GButton? _closeButton;
+        private GComponent? _closeButton;
         private readonly Dictionary<int, GObject> _aimOrigins = new Dictionary<int, GObject>();
         private readonly Dictionary<int, UIHandCard_Button_Card> _representatives = new Dictionary<int, UIHandCard_Button_Card>();
         private Action? _onClose;
@@ -152,8 +152,10 @@ namespace DirectTargetCast.Features {
                 _buffBackground.di.SetSize(_panelWidth, _panelHeight);
             }
             _title!.SetXY(Padding, 8f);
-            _title.SetSize(Mathf.Max(1f, _panelWidth - Padding * 2f - _closeButton!.width - 12f), TitleHeight);
-            _closeButton.SetXY(_panelWidth - Padding - _closeButton.width, Mathf.Max(0f, (TitleHeight - _closeButton.height) * .5f));
+            float closeWidth = _closeButton != null && !_closeButton.isDisposed ? _closeButton.width + 12f : 0f;
+            _title.SetSize(Mathf.Max(1f, _panelWidth - Padding * 2f - closeWidth), TitleHeight);
+            if (_closeButton != null && !_closeButton.isDisposed)
+                _closeButton.SetXY(_panelWidth - Padding - _closeButton.width, Mathf.Max(0f, (TitleHeight - _closeButton.height) * .5f));
             float tileWidth = Mathf.Max(1f, (_panelWidth - Padding * 2f - (Columns - 1) * Gap) / Columns);
             float tileHeight = rows == 0 ? 0f : Mathf.Max(1f, (_panelHeight - chrome - (rows - 1) * Gap) / rows);
             for (int i = 0; i < _tiles.Count; i++) {
@@ -185,7 +187,7 @@ namespace DirectTargetCast.Features {
             }
             if (_dragHandle != null) _root.SetChildIndex(_dragHandle, _root.numChildren - 1);
             LayoutHandles();
-            if (_closeButton != null) _root.SetChildIndex(_closeButton, _root.numChildren - 1);
+            if (_closeButton != null && !_closeButton.isDisposed) _root.SetChildIndex(_closeButton, _root.numChildren - 1);
             if (_positioned) ClampPosition(_root.x, _root.y);
         }
 
@@ -442,7 +444,7 @@ namespace DirectTargetCast.Features {
 
         private bool EnsureRoot() {
             if (_root != null && !_root.isDisposed && _owner == GRoot.inst && _root.parent == _owner &&
-                _title != null && !_title.isDisposed && _background != null && !_background.isDisposed && _closeButton != null && !_closeButton.isDisposed) return true;
+                _title != null && !_title.isDisposed && _background != null && !_background.isDisposed) return true;
             DisposeRoot();
             _owner = GRoot.inst;
             if (_owner == null || _owner.width < 180f || _owner.height < 160f) return false;
@@ -631,7 +633,7 @@ namespace DirectTargetCast.Features {
                 component.btn_Skill.txt_Name.text = sourceButton.txt_Name.text;
         }
 
-        private static GButton? CloneNativeCloseButton() {
+        private static GComponent? CloneNativeCloseButton() {
             GButton? Clone(GButton? source) {
                 if (source == null || source.isDisposed || string.IsNullOrEmpty(source.resourceURL)) return null;
                 try { return UIPackage.CreateObjectFromURL(source.resourceURL) as GButton; }
@@ -665,9 +667,40 @@ namespace DirectTargetCast.Features {
             return null;
         }
 
+        private static GComponent CreateFallbackCloseButton() {
+            var button = new GComponent {
+                name = "DirectTargetCast.FallbackCloseButton",
+                touchable = true,
+                opaque = true
+            };
+            button.SetSize(30f, 30f);
+
+            var background = new GGraph { touchable = false };
+            background.DrawRect(30f, 30f, 1, new Color(.78f, .67f, .52f, .95f), new Color(.12f, .14f, .18f, .96f));
+            button.AddChild(background);
+
+            var label = new GTextField {
+                text = "×",
+                color = Color.white,
+                align = AlignType.Center,
+                verticalAlign = VertAlignType.Middle,
+                autoSize = AutoSizeType.None,
+                singleLine = true,
+                touchable = false
+            };
+            var format = label.textFormat;
+            format.size = 22;
+            format.bold = true;
+            label.textFormat = format;
+            label.SetSize(30f, 30f);
+            button.AddChild(label);
+            return button;
+        }
+
         private void BuildCloseButton() {
-            var button = CloneNativeCloseButton();
-            if (button == null) throw new InvalidOperationException(Lang.Get("error_native_close_button_missing"));
+            // Prefer the game's own button skin, but do not make the entire picker
+            // depend on optional UI packages or a non-empty resourceURL.
+            var button = CloneNativeCloseButton() ?? CreateFallbackCloseButton();
             button.name = "DirectTargetCast.NativeCloseButton";
             if (button.width <= 0f || button.height <= 0f) button.SetSize(30f, 30f);
             button.touchable = true;
