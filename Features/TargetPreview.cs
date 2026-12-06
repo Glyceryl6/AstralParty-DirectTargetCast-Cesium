@@ -25,6 +25,9 @@ namespace DirectTargetCast.Features {
         private float _baseLabelRightPadding, _baseLabelBottomPadding;
         private readonly MonsterTargetInfoPreview _monsterInfo = new MonsterTargetInfoPreview();
         private bool _fault;
+        private readonly int _sortingOrder;
+
+        internal TargetPreview(int sortingOrder = 3100) { _sortingOrder = sortingOrder; }
 
         internal void Update(NativeContext native, long targetId, int nameId, UIStringType nameType, int actionId,
             Vector2? aimPoint = null, bool showMonsterInfo = false, bool unavailable = false,
@@ -194,7 +197,7 @@ namespace DirectTargetCast.Features {
             _hud = UIExpression_Com_Preview.CreateInstance();
             if (_hud == null || _hud.txt_Tip == null) throw new InvalidOperationException(Lang.Get("error_preview_tip_missing"));
             _hud.name = "DirectTargetCastTargetPreview";
-            _hud.touchable = false; _hud.opaque = false; _hud.sortingOrder = 3100;
+            _hud.touchable = false; _hud.opaque = false; _hud.sortingOrder = _sortingOrder;
             _label = _hud.txt_Tip;
             _background = _hud.GetChildAt(0);
             _baseHudWidth = _hud.width;

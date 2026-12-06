@@ -18,11 +18,18 @@ namespace DirectTargetCast.Features {
 
         internal void Update(GObject button) {
             if (_fault) return;
+            try { Update(Targeting.ScreenPoint(button, button.width * .5f, button.height * .5f), Stage.inst.touchPosition); }
+            catch (Exception ex) { Fault(ex); }
+        }
+
+        // A world selection connects two fixed UI/world projections rather than the mouse.
+        internal void Update(Vector2 from, Vector2 to) {
+            if (_fault) return;
             try {
                 var win = UIManager.inst.expression?.contentPane as UIExpressionWindow;
                 if (win == null || win.isDisposed || !win.onStage) { Hide(); return; }
-                _from = win.GlobalToLocal(Targeting.ScreenPoint(button, button.width * .5f, button.height * .5f));
-                _to = win.GlobalToLocal(Stage.inst.touchPosition);
+                _from = win.GlobalToLocal(from);
+                _to = win.GlobalToLocal(to);
                 if (!ReferenceEquals(win, _window) || _graph == null || _graph.isDisposed) {
                     Dispose();
                     _window = win;

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Core;
 using Core.Mark;
+using Core.Scene;
 using Core.Unit;
 using CesiumLoader.SDK.Inputs;
 using CesiumLoader.SDK.Logging;
@@ -16,6 +17,7 @@ namespace DirectTargetCast.Features {
         private const float WorldClickThreshold = 12f;
         private const float WorldWaitTimeout = 25f;
         private readonly SkillAimLine _worldLine = new SkillAimLine();
+        private readonly TargetPreview _worldHoverPreview = new TargetPreview(32761);
         private bool _worldSession, _worldWaiting, _worldRetarget, _worldPressed, _worldPressBlocked;
         private Vector2 _worldPressPoint, _worldTargetAnchor;
         private int _worldClickFrame = -1, _worldConsumeFrame = -1, _worldAimFrame = -1;
@@ -179,9 +181,69 @@ namespace DirectTargetCast.Features {
             _worldTargetCharacterId = id;
             _worldTargetLand = land;
             _worldTargetSn = _native.Sn;
-            _worldTargetAnchor = point;
+            _worldTargetAnchor = ProjectWorldTarget() ?? point;
             _native.CloseCardPreview();
             RefreshWorldPanel(cards, showSkill);
+            UpdateWorldPresentation();
+        }
+
+        // Project the selected map object each frame, using the same screen-Y conversion
+        // as the stock UIBattleInfoPanel. Do not clamp an off-screen/behind-camera actor to
+        // the screen edge: the picker freezes at its last position in that case.
+        private Vector2? ProjectWorldTarget() {
+            if (_worldRetarget) return null;
+            var camera = BattleSceneController.inst?.mainCamera;
+            if (camera == null) return null;
+            Vector3 position;
+            if (_worldTargetCharacterId != 0) {
+                var actor = _native.Logic?.battle.GetPlayerDataById(_worldTargetCharacterId)?.CharacterInst?.characterAnimator;
+                if (actor == null || actor.IsHide() || !WorldTargetAlive(_worldTargetCharacterId)) return null;
+                position = actor.transform.position;
+            } else if (_worldTargetLand != null) position = _worldTargetLand.transform.position;
+            else return null;
+            Vector3 screen = camera.WorldToScreenPoint(position);
+            if (screen.z <= 0f || float.IsNaN(screen.x) || float.IsNaN(screen.y) ||
+                screen.x < 0f || screen.x >= Screen.width || screen.y < 0f || screen.y >= Screen.height) return null;
+            return new Vector2(screen.x, Screen.height - screen.y);
+        }
+
+        private void UpdateWorldPresentation() {
+            Vector2? point = ProjectWorldTarget();
+            _worldPanel.FollowTarget(point);
+            if (_worldAimCard != null || _worldAimSkill != null) { _worldHoverPreview.Hide(); return; }
+            if (point.HasValue && _worldPanel.Visible && !_worldWaiting) {
+                _worldLine.SetInvalid(false);
+                _worldLine.Update(_worldPanel.ConnectionOrigin(point.Value), point.Value);
+            } else _worldLine.Hide();
+            if (_worldWaiting) { _worldHoverPreview.Hide(); return; }
+            UpdateWorldCardHover();
+        }
+
+        private void UpdateWorldCardHover() {
+            var item = _worldPanel.HoveredCard();
+            if (item == null || !_worldSession || !CanWorldAct()) { _worldHoverPreview.Hide(); return; }
+            if (_worldRetarget) {
+                string name = item._config.NameID.GetLocal(UIStringType.Card);
+                if (string.IsNullOrWhiteSpace(name)) name = item._config.Id.ToString();
+                _worldHoverPreview.ShowInstruction(name);
+                return;
+            }
+            if (_worldTargetCharacterId != 0 && GetCard(item, out var action, out _) && action != null && action.VailStatus()) {
+                var allowed = _native.CardTargets(action);
+                var target = _native.Logic?.battle.GetPlayerDataById(_worldTargetCharacterId);
+                if (target != null && allowed != null && allowed.Contains(_worldTargetCharacterId)) {
+                    string? impact = CardImpactPreview.Build(_native, action, item, target);
+                    _worldHoverPreview.Update(_native, _worldTargetCharacterId, item._config.NameID, UIStringType.Card,
+                        item._config.Id, showMonsterInfo: false, impactText: impact);
+                    return;
+                }
+            } else if (_worldTargetLand != null && GetLandCard(item, out var landAction, out bool building, out int range) &&
+                landAction != null && landAction.VailStatus() && IsLandInRange(_worldTargetLand, range) &&
+                (!building || TryGetBuildingIds(_worldTargetLand, out _))) {
+                _worldHoverPreview.UpdateLand(_worldTargetLand, item._config.NameID, item._config.Id);
+                return;
+            }
+            _worldHoverPreview.Hide();
         }
 
         private void TickWorldTargetSelection() {
@@ -197,6 +259,7 @@ namespace DirectTargetCast.Features {
             if (!WorldInputAvailable() || _native.Logic?.battle.curPlayerId != _native.Self?.player?.Id ||
                 _native.Self?.Property?.HP.Value <= 0) { ClearWorldTargetSelection(); return; }
             if (_worldWaiting) {
+                UpdateWorldPresentation();
                 // Never predict extra card-use counts or clear finished sequence numbers.
                 // Native DealUseEffectCard publishes a new CardSN and UsableCards after effects.
                 if (Time.unscaledTime >= _worldWaitUntil || _native.Logic?.action.playerAction == PlayerActionEnum.MOVE) {
@@ -215,6 +278,8 @@ namespace DirectTargetCast.Features {
             }
             if (!CanWorldAct() || _native.Sn != _worldTargetSn) { ClearWorldTargetSelection(); return; }
             if (_worldAimCard != null || _worldAimSkill != null) {
+                _worldHoverPreview.Hide();
+                _worldPanel.FollowTarget(null);
                 UpdateWorldRetarget();
                 return;
             }
@@ -239,6 +304,7 @@ namespace DirectTargetCast.Features {
             }
             if (_worldTargetCharacterId != 0) _targeting.SetWorldCharacterHover(_native, _worldTargetCharacterId, true);
             else if (_worldTargetLand != null) _targeting.HighlightLand(_worldTargetLand);
+            UpdateWorldPresentation();
         }
 
         private List<UIHandCard_Button_Card> CollectCharacterTargetCards(long id) {
@@ -348,11 +414,11 @@ namespace DirectTargetCast.Features {
 
         private void SwitchToWorldRetarget() {
             _worldRetarget = true; _worldTargetCharacterId = 0; _worldTargetLand = null;
-            ClearWorldRetargetAim(); _targeting.Clear(); _preview.Hide();
+            ClearWorldRetargetAim(); _targeting.Clear(); _preview.Hide(); _worldHoverPreview.Hide();
         }
 
         private void StartWorldRetarget(UIHandCard_Button_Card? item, Skill? skill) {
-            ClearWorldRetargetAim();
+            ClearWorldRetargetAim(); _worldHoverPreview.Hide();
             _worldAimCard = item; _worldAimGuid = item?.CardData?.Guid ?? 0;
             _worldAimSkill = skill; _worldAimFrame = Time.frameCount;
             UpdateWorldRetarget();
@@ -373,7 +439,12 @@ namespace DirectTargetCast.Features {
                     if (allowed == null || allowed.Count == 0) { ClearWorldRetargetAim(); return; }
                     var hit = _targeting.DetectPanelTarget(_native, kind, allowed, true);
                     _worldLine.SetInvalid(hit.Id != 0 && !hit.Valid);
-                    if (hit.Id != 0) _preview.Update(_native, hit.Id, card._config.NameID, UIStringType.Card, card._config.Id, unavailable: !hit.Valid);
+                    if (hit.Id != 0) {
+                        var target = _native.Logic?.battle.GetPlayerDataById(hit.Id);
+                        string? impact = hit.Valid && target != null ? CardImpactPreview.Build(_native, action, card, target) : null;
+                        _preview.Update(_native, hit.Id, card._config.NameID, UIStringType.Card, card._config.Id,
+                            unavailable: !hit.Valid, impactText: impact);
+                    }
                     else _preview.Hide();
                 } else if (GetLandCard(card, out var landAction, out bool building, out int range) && landAction != null && landAction.VailStatus()) {
                     var land = _targeting.DetectPanelLand(_native, range, building, true, out bool valid);
@@ -426,7 +497,7 @@ namespace DirectTargetCast.Features {
             ClearWorldRetargetAim();
             _worldTargetCharacterId = id; _worldTargetLand = land; _worldRetarget = false;
             _worldTargetSn = sn; _worldWaiting = true; _worldWaitUntil = Time.unscaledTime + WorldWaitTimeout; _worldReadySince = -1f;
-            _worldPanel.SetWaiting(true); _targeting.Clear(); _preview.Hide();
+            _worldPanel.SetWaiting(true); _targeting.Clear(); _preview.Hide(); _worldHoverPreview.Hide();
         }
 
         private void UseWorldTargetCard(UIHandCard_Button_Card item, long targetId, UnitLand? land, List<int>? buildingIds) {
@@ -480,7 +551,7 @@ namespace DirectTargetCast.Features {
             _worldTargetCharacterId = 0; _worldTargetLand = null; _worldTargetSn = 0;
             _worldNextRefresh = 0f; _worldReadySince = -1f; _worldTargetAnchor = Vector2.zero;
             ClearWorldRetargetAim();
-            _worldPanel.Hide();
+            _worldPanel.Hide(); _worldHoverPreview.Hide();
             if (owned) { _targeting.Clear(); _preview.Hide(); ClearBuildingPreview(); }
         }
     }

@@ -44,6 +44,7 @@ namespace DirectTargetCast.Features {
             if (_skillFault && _skillButton != null) RemoveSkillHooks();
             if (!_native.Refresh()) {
                 if (KeepWaitingWithoutHand()) {
+                    _worldHoverPreview.Hide(); _worldLine.Hide();
                     if (InputService.IsKeyDown(KeyCode.Escape) || InputService.IsMouseButtonPressed(1)) ClearWorldTargetSelection();
                     return;
                 }
@@ -92,7 +93,7 @@ namespace DirectTargetCast.Features {
             ClearCards(preserveWorld);
             if (!preserveWorld) ClearWorldTargetSelection();
             UnbindWorldInput();
-            _worldLine.Dispose();
+            _worldLine.Dispose(); _worldHoverPreview.Dispose();
             _cardLine.Dispose(); _cardVisual.Dispose(); RemoveSkillHooks(restoreVisual: !preserveSkillVisual);
             ClearSkillAim(); _targeting.DisposeLandVisual(); _preview.Dispose(); _attachedView = null;
         }
