@@ -20,15 +20,14 @@
   <ItemGroup>
     <Compile Remove="Disabled/**/*.cs;Features/CardSelectionPanel.cs;Features/LocalTooltip.cs;Framework/Settings/NativeHotkeyGroup.cs;Input/HotkeyChord.cs" />
     <None Update="DirectTargetCast.json" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Remove="Framework\**" />
+    <None Remove="Framework\**" />
   </ItemGroup>
   <ItemGroup>
     <Reference Include="UnityEngine.PhysicsModule"><HintPath>refs\UnityEngine.PhysicsModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.InputLegacyModule"><HintPath>refs\UnityEngine.InputLegacyModule.dll</HintPath><Private>false</Private></Reference>
     <None Remove="Resources/target_rules.json" />
     <EmbeddedResource Include="Resources/target_rules.json" LogicalName="DirectTargetCast.Resources.target_rules.json" />
-  </ItemGroup>
-  <ItemGroup>
-    <Folder Include="Framework\Settings\" />
   </ItemGroup>
   <Import Project="Build/TargetRules.targets" />
   <Import Project="Build/Languages.targets" />

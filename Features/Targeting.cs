@@ -160,8 +160,13 @@ namespace DirectTargetCast.Features {
                 if (show) Clear();
                 return new TargetHit(0, false);
             }
-            long id = Find(native, kind, allowed, point, mouse, HitWithoutHand(native, point),
-                out var row, out var actor, out bool valid);
+            GObject? uiHit = GRoot.inst.touchTarget;
+            // A full-screen hand container is not a real interactive card. Allow the
+            // existing hit-test helper to see the map nameplate below it, if necessary.
+            if (ReferenceEquals(uiHit, native.View) || ReferenceEquals(uiHit, native.View?.container_Card))
+                uiHit = HitWithoutHand(native, point);
+            long id = Find(native, kind, allowed, point, mouse, uiHit,
+                out var row, out var actor, out bool valid, worldPicker: true);
             if (show) {
                 if (id == 0) Clear();
                 else SetHover(row, actor, valid);
@@ -169,15 +174,24 @@ namespace DirectTargetCast.Features {
             return new TargetHit(id, valid);
         }
 
-        internal void SetPreviewMonsterHover(NativeContext native, long targetId, bool valid) {
+        internal void SetWorldCharacterHover(NativeContext native, long targetId, bool valid) {
             var target = native.Logic?.battle.GetPlayerDataById(targetId);
             var actor = target?.CharacterInst?.characterAnimator;
-            if (target?.characterType != CharacterType.Monster || actor == null) {
+            if (target?.player == null || actor == null) {
                 Clear();
                 return;
             }
             SetHover(null, actor, valid);
         }
+
+        internal void SetPreviewMonsterHover(NativeContext native, long targetId, bool valid) {
+            if (native.Logic?.battle.GetPlayerDataById(targetId)?.characterType != CharacterType.Monster) { Clear(); return; }
+            SetWorldCharacterHover(native, targetId, valid);
+        }
+
+        private static bool PassiveWorldWindow(Window window) => window is BattleLandTipWindow ||
+            window is TipsWindow || window is SystemTipsWindow || window is OperateTimeWindow ||
+            window is GameInfoWindow || window is ExpressionListWindow || ReferenceEquals(window, UIManager.inst.expression);
 
         internal UnitLand? DetectLand(NativeContext native, int range, bool building, bool show) {
             UnitLand? candidate = DetectLandCandidate(native, range, building, out bool valid);
@@ -204,7 +218,7 @@ namespace DirectTargetCast.Features {
             if (!blocked) {
                 for (GObject? node = hit; node != null; node = node.parent) {
                     if (node is GButton || node is GTextInput || node is UIHandCard_Button_Card ||
-                        (node is Window && !(node is BattleLandTipWindow) && !ReferenceEquals(node, UIManager.inst.expression))) {
+                        (node is Window window && !PassiveWorldWindow(window))) {
                         blocked = true; break;
                     }
                 }
@@ -274,21 +288,31 @@ namespace DirectTargetCast.Features {
 
         private long Find(NativeContext native, TargetKind kind, RepeatedField<long>? allowed, Vector2 screen,
             Vector3 worldScreen, GObject? hit, out UIBattleInfo_Button_PlayerInfo? row,
-            out CharacterAnimator? actor, out bool valid, bool allowMonster = true) {
+            out CharacterAnimator? actor, out bool valid, bool allowMonster = true, bool worldPicker = false) {
             row = null; actor = null; valid = false;
             if (!OnScreen(screen)) return 0;
             bool blocked = Contains(native.View?.btn_Move, screen) || Contains(native.View?.com_Skill?.btn_Skill, screen);
+            long nameplateId = 0;
             if (!blocked) {
                 for (GObject? node = hit; node != null; node = node.parent) {
                     if (node is UIBattleInfo_Button_PlayerInfo entry) { row = entry; break; }
+                    if (worldPicker && node is UICom_AttrInfo attr) {
+                        // The native monster nameplate is a UI target; its Buff graph opens
+                        // a popup on Click. Identify the same actor before that callback runs.
+                        nameplateId = attr.PlayerData?.player?.Id ?? 0L;
+                        break;
+                    }
                     if (node is GButton || node is GTextInput || node is UIHandCard_Button_Card || node == native.View?.com_Skill ||
-                        (node is Window && !ReferenceEquals(node, UIManager.inst.expression))) blocked = true;
+                        (node is Window window && !(worldPicker ? PassiveWorldWindow(window) : ReferenceEquals(window, UIManager.inst.expression)))) blocked = true;
                 }
-                if (row == null && !blocked) row = RowAt(native, screen);
+                if (row == null && nameplateId == 0 && !blocked) row = RowAt(native, screen);
             }
             long id = 0;
             if (row != null) {
                 id = row.PlayerData?.player?.Id ?? 0L;
+            } else if (nameplateId != 0) {
+                id = nameplateId;
+                actor = native.Logic?.battle.GetPlayerDataById(id)?.CharacterInst?.characterAnimator;
             } else if (!blocked && BattleSceneController.inst?.mainCamera != null) {
                 var ray = BattleSceneController.inst.mainCamera.ScreenPointToRay(worldScreen);
                 if (Physics.Raycast(ray, out RaycastHit info, 999f, _mask)) {
