@@ -1,4 +1,4 @@
-# DirectTargetCast 1.6.1 - Build Notes
+# DirectTargetCast 1.6.2 - Build Notes
 
 ## Project
 
