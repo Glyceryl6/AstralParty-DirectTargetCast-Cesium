@@ -1,21 +1,21 @@
 # DirectTargetCast
 
-**Version:** 1.6.0
+**Version:** 1.6.1
 **Author:** Glyceryl6
 **CesiumLoader SDK:** 4.1.14
 
-DirectTargetCast lets you click a monster or tile on the map, then choose an available effect or building card from a compact target-selection panel. If the current skill can affect the selected monster, the panel also shows a **Use Skill** button.
+DirectTargetCast lets you click a monster, teammate or tile on the map, then choose an available effect or building card from a compact target-selection panel. If the current skill can affect the selected character, the panel also shows a **Use Skill** button.
 
 ## Features
 
-### Click a monster to choose a card
+### Click a character to choose a card
 
-- Left-click a monster during your own battle action phase.
-- If your hand contains an effect card that can target that monster, a selection panel appears.
+- Left-click a monster or teammate during your own card action phase.
+- If your hand contains a valid effect card or your active skill can target that character, a selection panel appears.
 - The panel shows scaled full-card previews, including artwork, name, cost, and description.
-- Click a card to use it on the selected monster directly. You do not need to drag the hand card or open the native target-selection window.
-- If the current active skill can also target the monster, a **Use Skill** button appears below the cards.
-- Clicking another monster switches the target. Clicking an empty area with no valid target closes the panel.
+- Click a card to use it on the selected character directly. You do not need to drag the hand card or open the native target-selection window.
+- If the current active skill can also target the character, a **Use Skill** button appears below the cards.
+- Clicking another valid target switches the target. Clicking an empty area with no valid target closes the panel.
 
 ### Click a tile to choose a card
 
@@ -26,11 +26,11 @@ DirectTargetCast lets you click a monster or tile on the map, then choose an ava
 
 ### Target and action checks
 
-- The panel appears only when it is your turn, the native game allows card actions, and at least one card is valid for the selected target.
-- No panel is shown when no applicable card is available.
-- Monster lists contain only cards whose native target list includes that monster.
+- The panel appears only when it is your turn, the native game allows card actions, and at least one card or skill is valid for the selected target.
+- No panel is shown when neither an applicable card nor a valid skill is available.
+- Character lists contain only cards whose native target list includes that character.
 - Tile lists contain only effect/building cards valid for that tile, including range and building-slot checks.
-- The skill button appears only when the current skill is ready and its native target list includes the selected monster.
+- The skill button appears only when the current skill is ready and its native target list includes the selected character.
 - Card and skill use still go through the game's native requests, cost checks, action sequence numbers, and server confirmation.
 
 ### Existing features retained
@@ -46,9 +46,18 @@ The extra skill shortcut and the previous quick-card panel have been removed. Th
 
 1. Install and enable DirectTargetCast.
 2. Enter a supported PvE or campaign battle.
-3. During your own action phase, left-click a monster or tile on the map.
+3. During your own action phase, left-click a monster, teammate or tile on the map.
 4. Click an available card in the popup. If **Use Skill** is shown, you can use it directly.
 5. Click another target to switch the list, or click an empty area to close it.
+
+## Continuing an action
+
+- The list stays visible in a disabled waiting state after each card or skill request. It is refreshed only when the game publishes a new usable action for your turn.
+- Continue on the same valid target. If that target is defeated or no longer has available actions (for example, after construction occupies a tile), the list switches to retarget mode when other valid targets exist.
+- Click a card or skill in retarget mode, then aim the native line and click the new valid target. The mod never chooses a target or uses the remaining cards on its own.
+- Identical cards share a thumbnail with a count at its lower left. Temporary, purified, differently priced or differently described cards are not merged. A click uses one copy.
+- Close with the × button, Escape, right click, or a click on blank space. The list closes when the turn changes, no legal actions remain, or confirmation times out.
+- Monster nameplates and the player action list can also be clicked. A skill-only list is allowed if the native skill is ready for that target.
 
 ## Configuration
 
@@ -64,6 +73,7 @@ AstralParty_ModLoader/mods/DirectTargetCast/config.json
 | `skills.enabled` | `true` | Enable active-skill targeting |
 | `cards.drag.monster_direct.enabled` | `true` | Allow dragging a native hand card directly onto a map monster |
 | `cards.drag.monster_preselect.enabled` | `true` | Show the native monster pre-selection list while dragging monster-target cards |
+| `debug.world_selection` | `false` | Log world target clicks and action state for troubleshooting |
 
 The additional skill shortcut and the old quick-card panel are no longer available.
 

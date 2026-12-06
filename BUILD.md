@@ -1,4 +1,4 @@
-# DirectTargetCast 1.6.0 - Build Notes
+# DirectTargetCast 1.6.1 - Build Notes
 
 ## Project
 
@@ -7,16 +7,23 @@
 - Runtime: Unity IL2CPP + HybridCLR
 - No Harmony dependency
 
-## New world-target selection flow
+## World-target selection
 
-`Features/AimService.Cards.cs` binds a Stage touch-end capture while the hand-card panel is active. A world click is resolved through the existing `Targeting.DetectPanelTarget` and `Targeting.DetectPanelLand` paths.
+`Features/AimService.World.cs` owns the map selection session. It captures a left-button press/release at FairyGUI Stage and uses the SDK held-button edge as a fallback, deduplicated by frame. Actual hand art and operation buttons block world selection; the full hand container does not. A valid `UICom_AttrInfo` nameplate click resolves its `PlayerData`, and only an accepted picker click cancels the stock click. The click-consumed frame is skipped during panel refresh.
 
-- Monster cards are filtered through `Card.GetTargetPlayers()` and the current card action's native validity.
-- Tile cards are filtered through the original land range and building-slot checks.
-- The skill button is shown only when the current skill is ready and its native target list contains the selected monster.
-- Selection revalidates the action sequence, card state, target, range, and building ids before calling the native request.
-- The panel uses a separate `UIExpression_Com_Preview` instance and `UICom_Card` thumbnails rendered by `CommonUIManager.RendererCardInRoom`.
-- Monster and tile highlighting use the existing `Targeting` / `LandAimVisual` paths.
+- `Targeting.DetectPanelTarget` uses native player rows, world nameplates and the stock scene ray. Native `Card.GetTargetPlayers()` and the skill selector remain authoritative for target restrictions. Land selection uses native range and building-slot checks.
+- A skill-only panel can be shown. The world session requires the local player's current `CARD` operation and revalidates the native sequence and hand before every request.
+- A sent action enters a non-interactive waiting state. No additional request is made until a new `CardSN` arrives, the stock UI permits action, and state settles for 0.20 seconds. The waiting state may survive temporary hand-panel hiding; it terminates on a turn/room change, move phase, manual cancellation or a 25-second timeout. No speculative use-count increments or finished-SN edits are made by the picker.
+- If the original target remains usable, refresh its actions; otherwise collect cards with at least one native valid target and switch to retarget mode. Click a card/skill, then aim the stock line. No automatic target selection is performed.
+- `WorldTargetSelectionPanel` uses the stock preview HUD and native card renderers. Group key: ID, temporary status, purification count, effective cost, current description. The representative GUID and widget identity are checked before use. Each click consumes one card. `debug.world_selection` logs input and state only when enabled.
+
+### Manual regression checks
+
+1. Click a monster model, its nameplate, a teammate and an empty buildable land while the local player's effect-card action is ready. Check both the selection list and native outline. Check a skill-only target as well.
+2. Click a monster without any applicable action; its stock Buff information must remain accessible. Do not open a picker over a modal dialog, during another player's turn, or after dragging the camera.
+3. With multiple uses available, use a duplicate card and check that the count drops after the new action is ready; verify a building that grants an extra use can continue without closing the list.
+4. Kill the original monster while another valid target remains. Confirm the list changes to retarget mode, then click a card, aim and use it on the new target. Check invalid/out-of-range targets cannot submit. If no further action is permitted, the list closes.
+5. Test cancellation, a delayed response, phase changes, and a pooled/replaced card widget. No duplicate request is allowed. Check all five languages.
 
 ## Archived source
 
