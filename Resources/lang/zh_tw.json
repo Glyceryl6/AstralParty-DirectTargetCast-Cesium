@@ -85,11 +85,12 @@
   "error_world_selection_target_lost": "目標已失效，無法使用卡牌",
   "target_action_reselect": "選擇卡牌或技能，然後重新選擇目標",
   "target_action_waiting": "等待原版出牌結果…",
-  "config_skip_effect_result_animation": "跳過效果牌使用後的翻牌展示，讓卡牌效果更快出現；反制牌不受影響。",
+  "config_skip_effect_result_animation": "跳過自己使用效果牌後的翻牌展示；隊友的動畫由下方單獨選項控制，反制牌不受影響。",
   "config_world_diagnostics": "記錄地圖目標列表的點擊偵測與操作狀態（排查用）",
   "log_world_diagnostics": "地圖目標診斷：",
   "target_action_close": "關閉",
   "error_native_skill_button_missing": "無法載入原版發動技能按鈕",
   "error_native_close_button_missing": "無法載入原版關閉按鈕",
-  "target_action_skill_aim": "選擇技能目標"
+  "target_action_skill_aim": "選擇技能目標",
+  "config_skip_teammate_effect_result_animation": "跳過隊友使用效果牌後的翻牌展示。關閉後會在本機顯示隊友的原版動畫；不影響隊友自己的客戶端，敵方玩家和反制牌不受影響。"
 }

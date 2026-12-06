@@ -9,8 +9,9 @@ using Tools;
 
 namespace DirectTargetCast.Features {
     /// <summary>
-    /// Optionally skips the result-card display callback for ordinary effect cards.
-    /// The server result and all game-side effect updates are left untouched.
+    /// Skips the cosmetic result-card display on this client for the local player
+    /// and, optionally, for teammates. The server result and gameplay effects are
+    /// still processed by the original CardLogic callback.
     /// </summary>
     internal sealed class EffectCardResultSkip : IDisposable {
         private const string NativeCallbackName = "OnUseEffectCardS2CServerCallBack";
@@ -18,7 +19,8 @@ namespace DirectTargetCast.Features {
         private readonly UseEffectCardS2CRPC.OnUseEffectCardS2CServerDelegate _handler;
         private UseEffectCardS2CRPC? _rpc;
         private UseEffectCardS2CRPC.OnUseEffectCardS2CServerDelegate? _original;
-        private bool _enabled;
+        private bool _skipSelf;
+        private bool _skipTeammates;
         private bool _disposed;
         private bool _warned;
 
@@ -26,14 +28,17 @@ namespace DirectTargetCast.Features {
             _handler = Handle;
         }
 
-        internal void Configure(bool enabled) {
-            _enabled = enabled;
-            if (!enabled) Restore();
+        internal void Configure(bool skipSelf, bool skipTeammates) {
+            _skipSelf = skipSelf;
+            _skipTeammates = skipTeammates;
+            if (!ShouldIntercept) Restore();
         }
+
+        private bool ShouldIntercept => _skipSelf || _skipTeammates;
 
         internal void Tick() {
             if (_disposed) return;
-            if (!_enabled) {
+            if (!ShouldIntercept) {
                 Restore();
                 return;
             }
@@ -106,10 +111,8 @@ namespace DirectTargetCast.Features {
             originalCard = null!;
             skippedCard = null!;
 
-            if (!_enabled || model == null || errId != 0 || model.UseSkill || model.CardId == 0 || model.EnterReverse)
-                return false;
-
             try {
+                if (!ShouldSkipResult(model, errId)) return false;
                 if (!SimpleSingletonProvider<GameLogicManager>.hasInstance) return false;
                 var cardLogic = SimpleSingletonProvider<GameLogicManager>.inst.card;
                 if (cardLogic == null || !cardLogic.cardActions.TryGetValue(model.CardId, out var card) ||
@@ -128,6 +131,25 @@ namespace DirectTargetCast.Features {
                 }
                 return false;
             }
+        }
+
+        private bool ShouldSkipResult(UseEffectCardS2C model, int errId) {
+            if (!ShouldIntercept || model == null || errId != 0 || model.UseSkill ||
+                model.CardId == 0 || model.EnterReverse)
+                return false;
+
+            if (!SimpleSingletonProvider<GameLogicManager>.hasInstance) return false;
+            var battle = SimpleSingletonProvider<GameLogicManager>.inst.battle;
+            if (battle == null) return false;
+
+            // GetSelfPlayerData also resolves the subscribed player in spectator mode.
+            // If either player or team information is unavailable, keep the native animation.
+            var viewer = battle.GetSelfPlayerData();
+            var actor = battle.GetPlayerDataById(model.PlayerId);
+            if (viewer?.player == null || actor?.player == null) return false;
+
+            if (viewer.player.Id == model.PlayerId) return _skipSelf;
+            return _skipTeammates && actor.player.TeamId == viewer.player.TeamId;
         }
 
         private bool ContainsHandler(UseEffectCardS2CRPC.OnUseEffectCardS2CServerDelegate callback) {
@@ -157,7 +179,8 @@ namespace DirectTargetCast.Features {
         public void Dispose() {
             if (_disposed) return;
             _disposed = true;
-            _enabled = false;
+            _skipSelf = false;
+            _skipTeammates = false;
             Restore();
         }
 

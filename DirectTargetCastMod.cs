@@ -14,7 +14,7 @@ namespace DirectTargetCast {
         private bool _configWarned;
 
         public override string Name => "DirectTargetCast";
-        public override string Version => "1.6.4";
+        public override string Version => "1.6.5";
         public override string Author => "Glyceryl6";
         public override string Description => Lang.Get("mod_description");
 
@@ -53,6 +53,10 @@ namespace DirectTargetCast {
                     Lang.For("zh_cn", "config_skip_effect_result_animation"),
                     Lang.For("zh_tw", "config_skip_effect_result_animation"),
                     Lang.For("en_us", "config_skip_effect_result_animation")));
+                config.SetDefault("cards.skip_teammate_effect_result_animation", true, ConfigDoc.Of(
+                    Lang.For("zh_cn", "config_skip_teammate_effect_result_animation"),
+                    Lang.For("zh_tw", "config_skip_teammate_effect_result_animation"),
+                    Lang.For("en_us", "config_skip_teammate_effect_result_animation")));
                 config.SetDefault("debug.world_selection", false, ConfigDoc.Of(
                     Lang.For("zh_cn", "config_world_diagnostics"),
                     Lang.For("zh_tw", "config_world_diagnostics"),
@@ -71,7 +75,9 @@ namespace DirectTargetCast {
 
         private void ReloadConfiguration() {
             if (_config == null) return;
-            _effectCardResultSkip?.Configure(_config.GetBool("cards.skip_effect_result_animation", true));
+            _effectCardResultSkip?.Configure(
+                _config.GetBool("cards.skip_effect_result_animation", true),
+                _config.GetBool("cards.skip_teammate_effect_result_animation", true));
             if (_service == null) return;
             _service.Configure(
                 _config.GetBool("cards.enabled", true),
