@@ -14,9 +14,6 @@ namespace DirectTargetCast.Features {
     internal sealed class NativeContext {
         private const BindingFlags PrivateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
         private readonly FieldInfo _panels = typeof(UIManager).GetField("_cachedPanelDict", PrivateInstance) ?? throw new MissingFieldException("UIManager._cachedPanelDict");
-        private readonly FieldInfo _fightWindow = typeof(UIManager).GetField("_cachedFightWindow", PrivateInstance) ?? throw new MissingFieldException("UIManager._cachedFightWindow");
-        private readonly FieldInfo _landShopWindow = typeof(UIManager).GetField("_cachedLandShopWindow", PrivateInstance) ?? throw new MissingFieldException("UIManager._cachedLandShopWindow");
-        private readonly FieldInfo _relicWindow = typeof(UIManager).GetField("_cachedRelicWindow", PrivateInstance) ?? throw new MissingFieldException("UIManager._cachedRelicWindow");
         private readonly FieldInfo _cards = typeof(HandCardPanel).GetField("cardItemList", PrivateInstance) ?? throw new MissingFieldException("HandCardPanel.cardItemList");
         private readonly FieldInfo _removed = typeof(HandCardPanel).GetField("removeCardItemList", PrivateInstance) ?? throw new MissingFieldException("HandCardPanel.removeCardItemList");
         private readonly MethodInfo _forbid = typeof(HandCardPanel).GetMethod("ForbidOperate", PrivateInstance) ?? throw new MissingMethodException("HandCardPanel.ForbidOperate");
@@ -33,18 +30,6 @@ namespace DirectTargetCast.Features {
         internal BattlePlayerData? Self;
         internal RoomInfo? Room;
         internal long Sn => Logic?.action?.CardSN ?? 0L;
-
-        internal bool IsQuickPanelBlocked {
-            get {
-                if (!UIManager.hasInstance) return true;
-                var manager = UIManager.inst;
-                return IsShowing(_fightWindow.GetValue(manager)) ||
-                    IsShowing(_landShopWindow.GetValue(manager)) ||
-                    IsShowing(_relicWindow.GetValue(manager));
-            }
-        }
-
-        private static bool IsShowing(object? value) => value is Window window && window.isShowing;
 
         internal bool Refresh() {
             Panel = null; View = null; BattleInfoView = null; Cards = null; Removed = null; Logic = null; Self = null; Room = null;

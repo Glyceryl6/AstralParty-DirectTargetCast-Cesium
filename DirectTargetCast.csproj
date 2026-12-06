@@ -18,6 +18,7 @@
     <Reference Include="FairyGUI" Condition="Exists('refs\FairyGUI.dll')"><HintPath>refs\FairyGUI.dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>
   <ItemGroup>
+    <Compile Remove="Disabled/**/*.cs;Features/CardSelectionPanel.cs;Features/LocalTooltip.cs;Framework/Settings/NativeHotkeyGroup.cs;Input/HotkeyChord.cs" />
     <None Update="DirectTargetCast.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
@@ -25,6 +26,9 @@
     <Reference Include="UnityEngine.InputLegacyModule"><HintPath>refs\UnityEngine.InputLegacyModule.dll</HintPath><Private>false</Private></Reference>
     <None Remove="Resources/target_rules.json" />
     <EmbeddedResource Include="Resources/target_rules.json" LogicalName="DirectTargetCast.Resources.target_rules.json" />
+  </ItemGroup>
+  <ItemGroup>
+    <Folder Include="Framework\Settings\" />
   </ItemGroup>
   <Import Project="Build/TargetRules.targets" />
   <Import Project="Build/Languages.targets" />

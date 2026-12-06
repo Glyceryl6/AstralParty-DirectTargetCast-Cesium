@@ -56,7 +56,7 @@
   "log_skill_badge_unavailable": "Skill badge unavailable; skill targeting still works: ",
   "log_skill_cast_paused": "Skill targeting paused; use manually: ",
   "log_target_preview_unavailable": "Native target tooltip unavailable; casting still works: ",
-  "mod_description": "Direct targeting for effect cards and skills, including click-to-aim building cards.",
+  "mod_description": "Click a monster or tile on the map to choose an available effect or building card; eligible skills can also be used directly.",
   "mod_display_name": "Direct Target Casting",
   "panel_aim": "Aim at target",
   "panel_confirm": "Confirm use",
@@ -75,5 +75,12 @@
   "target_unavailable": "Unavailable",
   "target_use_action": "Use {1} on {0}",
   "config_monster_direct_drag": "Allow dragging a native hand card directly onto a monster on the map. When disabled, monsters can still be selected through the pre-selection list (if enabled) or the native monster-selection window.",
-  "config_monster_preselect": "Show the native monster pre-selection list while dragging a monster-target effect card. When disabled, the list stays hidden; map targeting (if enabled) and the native monster-selection window remain available."
+  "config_monster_preselect": "Show the native monster pre-selection list while dragging a monster-target effect card. When disabled, the list stays hidden; map targeting (if enabled) and the native monster-selection window remain available.",
+  "target_action_list_title": "Choose a card to use on {0}",
+  "target_action_skill_button": "Use Skill",
+  "log_world_selection_unavailable": "World target selection is unavailable: ",
+  "log_world_skill_failed": "Skill use from the target list failed: ",
+  "log_world_card_failed": "Card use from the target list failed: ",
+  "error_world_selection_create": "Could not create the target selection list",
+  "error_world_selection_target_lost": "The selected target is no longer available"
 }

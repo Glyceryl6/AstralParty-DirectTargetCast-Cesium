@@ -56,7 +56,7 @@
   "log_skill_badge_unavailable": "スキルアイコンは利用不可。直接指定は可能：",
   "log_skill_cast_paused": "スキル直接指定を一時停止。手動で操作：",
   "log_target_preview_unavailable": "標準対象情報は利用不可。直接指定は可能：",
-  "mod_description": "効果カードとスキルを直接指定し、建築カードのクリック照準にも対応。",
+  "mod_description": "マップ上のモンスターまたはタイルをクリックし、使用可能な効果カードや建築カードを選択します。条件を満たすスキルも直接発動できます。",
   "mod_display_name": "カード・スキル直接指定",
   "panel_aim": "対象を指定",
   "panel_confirm": "使用を確定",
@@ -75,5 +75,12 @@
   "target_unavailable": "使用できません",
   "target_use_action": "{0} に {1} を使用",
   "config_monster_direct_drag": "標準の手札カードをマップ上のモンスターへ直接ドラッグして指定できるようにします。無効にしても、事前選択リスト（有効な場合）または標準のモンスター選択ウィンドウから選択できます。",
-  "config_monster_preselect": "モンスター対象の効果カードをドラッグするとき、標準のモンスター事前選択リストを表示します。無効にしても、マップ上の直接指定（有効な場合）と標準の選択ウィンドウは使用できます。"
+  "config_monster_preselect": "モンスター対象の効果カードをドラッグするとき、標準のモンスター事前選択リストを表示します。無効にしても、マップ上の直接指定（有効な場合）と標準の選択ウィンドウは使用できます。",
+  "target_action_list_title": "{0} に使用するカードを選択",
+  "target_action_skill_button": "スキルを発動",
+  "log_world_selection_unavailable": "対象選択リストを利用できません：",
+  "log_world_skill_failed": "対象リストからのスキル発動に失敗：",
+  "log_world_card_failed": "対象リストからのカード使用に失敗：",
+  "error_world_selection_create": "対象選択リストを作成できません",
+  "error_world_selection_target_lost": "選択した対象は利用できなくなりました"
 }

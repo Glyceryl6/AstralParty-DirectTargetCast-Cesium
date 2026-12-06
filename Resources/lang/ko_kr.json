@@ -56,7 +56,7 @@
   "log_skill_badge_unavailable": "스킬 배지 사용 불가, 직접 지정 가능: ",
   "log_skill_cast_paused": "스킬 직접 지정 중지, 수동 조작: ",
   "log_target_preview_unavailable": "기본 대상 도움말 사용 불가, 직접 지정 가능: ",
-  "mod_description": "효과 카드와 스킬 직접 지정, 건설 카드 클릭 조준 지원.",
+  "mod_description": "지도에서 몬스터 또는 타일을 클릭해 사용할 수 있는 효과 카드나 건설 카드를 선택합니다. 조건을 만족하는 스킬도 바로 사용할 수 있습니다.",
   "mod_display_name": "카드 및 스킬 직접 지정",
   "panel_aim": "대상을 지정하세요",
   "panel_confirm": "사용 확인",
@@ -75,5 +75,12 @@
   "target_unavailable": "사용할 수 없음",
   "target_use_action": "{0}에게 {1} 사용",
   "config_monster_direct_drag": "기본 손패 카드를 지도 위 몬스터로 직접 드래그해 지정합니다. 끄더라도 사전 선택 목록(활성화된 경우) 또는 기본 몬스터 선택 창에서 대상을 선택할 수 있습니다.",
-  "config_monster_preselect": "몬스터 대상 효과 카드를 드래그할 때 기본 몬스터 사전 선택 목록을 표시합니다. 끄더라도 지도 직접 지정(활성화된 경우)과 기본 몬스터 선택 창은 계속 사용할 수 있습니다."
+  "config_monster_preselect": "몬스터 대상 효과 카드를 드래그할 때 기본 몬스터 사전 선택 목록을 표시합니다. 끄더라도 지도 직접 지정(활성화된 경우)과 기본 몬스터 선택 창은 계속 사용할 수 있습니다.",
+  "target_action_list_title": "{0}에게 사용할 카드 선택",
+  "target_action_skill_button": "스킬 발동",
+  "log_world_selection_unavailable": "대상 선택 목록을 사용할 수 없습니다: ",
+  "log_world_skill_failed": "대상 목록에서 스킬 사용 실패: ",
+  "log_world_card_failed": "대상 목록에서 카드 사용 실패: ",
+  "error_world_selection_create": "대상 선택 목록을 만들 수 없습니다",
+  "error_world_selection_target_lost": "선택한 대상은 더 이상 사용할 수 없습니다"
 }

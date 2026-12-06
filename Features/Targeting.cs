@@ -29,7 +29,6 @@ namespace DirectTargetCast.Features {
         private readonly int _mask = LayerMask.GetMask("Character", "MapLand");
         private readonly int _landMask = LayerMask.GetMask("MapLand");
         private readonly Vector2[] _corners = new Vector2[4];
-        internal GObject? IgnoredUiObject { get; set; }
 
         internal static bool Contains(GObject? obj, Vector2 screen) {
             if (obj == null || obj.isDisposed || !obj.onStage) return false;
@@ -151,14 +150,13 @@ namespace DirectTargetCast.Features {
             return hit.Valid ? hit.Id : 0;
         }
 
-        // The quick-card panel has no dragged card artwork. It uses the cursor only and
-        // deliberately returns an invalid but identifiable target so it can be shown red.
+        // A world-click picker has no dragged card artwork. It uses the cursor only and
+        // can return an identifiable target even when no allowed-list was supplied.
         internal TargetHit DetectPanelTarget(NativeContext native, TargetKind kind,
             RepeatedField<long>? allowed, bool show) {
             Vector3 mouse = UnityEngine.Input.mousePosition;
             Vector2 point = Stage.inst.touchPosition;
-            if (!OnScreen(new Vector2(mouse.x, Screen.height - mouse.y)) || !OnScreen(point) ||
-                Contains(IgnoredUiObject, point)) {
+            if (!OnScreen(new Vector2(mouse.x, Screen.height - mouse.y)) || !OnScreen(point)) {
                 if (show) Clear();
                 return new TargetHit(0, false);
             }
@@ -198,11 +196,11 @@ namespace DirectTargetCast.Features {
             Vector3 mouse = UnityEngine.Input.mousePosition;
             Vector2 screen = Stage.inst.touchPosition;
             if (!OnScreen(new Vector2(mouse.x, Screen.height - mouse.y)) || !OnScreen(screen) ||
-                Contains(IgnoredUiObject, screen) || BattleSceneController.inst?.mainCamera == null) return null;
+                BattleSceneController.inst?.mainCamera == null) return null;
 
             GObject? hit = HitWithoutHand(native, screen);
             bool blocked = Contains(native.View?.btn_Move, screen) ||
-                Contains(native.View?.com_Skill?.btn_Skill, screen) || Contains(IgnoredUiObject, screen);
+                Contains(native.View?.com_Skill?.btn_Skill, screen);
             if (!blocked) {
                 for (GObject? node = hit; node != null; node = node.parent) {
                     if (node is GButton || node is GTextInput || node is UIHandCard_Button_Card ||
@@ -248,15 +246,13 @@ namespace DirectTargetCast.Features {
         }
 
         private void SetLandHover(UnitLand? land, bool valid) => _landVisual.Update(land, valid);
+        internal void HighlightLand(UnitLand land) => SetLandHover(land, true);
         private void ClearLandHover() => _landVisual.Clear();
         internal void DisposeLandVisual() => _landVisual.Dispose();
 
         private GObject? HitWithoutHand(NativeContext native, Vector2 screen) {
             var display = native.View?.displayObject;
             bool touchable = display != null && display.touchable;
-            var ignoredObject = IgnoredUiObject;
-            var ignored = ignoredObject?.displayObject;
-            bool ignoredTouchable = ignored != null && ignored.touchable;
             var savedScreen = HitTestContext.screenPoint;
             var savedWorld = HitTestContext.worldPoint;
             var savedDirection = HitTestContext.direction;
@@ -264,13 +260,11 @@ namespace DirectTargetCast.Features {
             bool savedForTouch = HitTestContext.forTouch;
             try {
                 if (display != null) display.touchable = false;
-                if (ignored != null) ignored.touchable = false;
                 HitTestContext.ClearRaycastHitCache();
                 var raw = Stage.inst.HitTest(screen, true);
                 return raw == null ? null : GRoot.inst.DisplayObjectToGObject(raw);
             } finally {
                 if (display != null && native.View != null && !native.View.isDisposed) display.touchable = touchable;
-                if (ignored != null && ignoredObject != null && !ignoredObject.isDisposed) ignored.touchable = ignoredTouchable;
                 HitTestContext.ClearRaycastHitCache();
                 HitTestContext.screenPoint = savedScreen; HitTestContext.worldPoint = savedWorld;
                 HitTestContext.direction = savedDirection; HitTestContext.camera = savedCamera;
@@ -282,7 +276,7 @@ namespace DirectTargetCast.Features {
             Vector3 worldScreen, GObject? hit, out UIBattleInfo_Button_PlayerInfo? row,
             out CharacterAnimator? actor, out bool valid, bool allowMonster = true) {
             row = null; actor = null; valid = false;
-            if (!OnScreen(screen) || Contains(IgnoredUiObject, screen)) return 0;
+            if (!OnScreen(screen)) return 0;
             bool blocked = Contains(native.View?.btn_Move, screen) || Contains(native.View?.com_Skill?.btn_Skill, screen);
             if (!blocked) {
                 for (GObject? node = hit; node != null; node = node.parent) {
@@ -306,8 +300,8 @@ namespace DirectTargetCast.Features {
             if (id == 0) { row = null; actor = null; return 0; }
             var target = native.Logic?.battle.GetPlayerDataById(id);
             if (target == null) { actor = null; return id; }
-            // This switch is used only by physical hand-card dragging. It deliberately
-            // leaves click-to-aim and quick-panel targeting unchanged.
+            // This switch is used only by physical hand-card dragging. World-click
+            // selection and click-to-aim retain their native target discovery behavior.
             if (!allowMonster && target.characterType == CharacterType.Monster) {
                 row = null; actor = null;
                 return 0;

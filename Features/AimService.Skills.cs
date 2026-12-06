@@ -39,7 +39,6 @@ namespace DirectTargetCast.Features {
         private bool _buttonPressMoved;
         private bool _buttonPressCancels;
         private Vector2 _buttonPressOrigin;
-        private int _lastShortcutFrame = -1;
         private const float ButtonDragThreshold = 12f;
 
         private bool GetSkill(out Skill? skill, out TargetRule? rule) {
@@ -298,14 +297,6 @@ namespace DirectTargetCast.Features {
                 if (delta.sqrMagnitude >= ButtonDragThreshold * ButtonDragThreshold) _buttonPressMoved = true;
             }
 
-            if (ready && _shortcut.Valid && !_shortcut.ConflictsWithGame && !(GRoot.inst.focus is GTextInput) &&
-                UIManager.inst.setting?.isShowing != true && HasFocus() && _shortcut.Pressed() &&
-                _lastShortcutFrame != Time.frameCount) {
-                _lastShortcutFrame = Time.frameCount;
-                if (_aimSkill == null) BeginSkillAim(skill!, false);
-                else ClearSkillAim();
-            }
-
             if (_aimSkill != null) {
                 var allowed = _native.SkillTargets(_aimSkill);
                 if (allowed == null) { ClearSkillAim(); return; }
@@ -415,7 +406,7 @@ namespace DirectTargetCast.Features {
         private void BeginSkillAim(Skill skill, bool mouseStarted) {
             ClearSkillAim();
             CancelCardAim();
-            ClearQuickCardSelection();
+            ClearWorldTargetSelection();
             ClearHandCardAim();
             var allowed = _native.SkillTargets(skill);
             if (!SkillReady(skill, true) || allowed == null || allowed.Count == 0) return;
@@ -498,6 +489,56 @@ namespace DirectTargetCast.Features {
                 }
                 FailSkill(ex);
             } finally { if (!keepAim) ClearSkillAim(); }
+        }
+
+        private bool CanUseSkillOnMonster(long targetId, out Skill? skill) {
+            skill = null;
+            if (!_skillsEnabled || _skillFault || targetId == 0 || !GetSkill(out skill, out var rule) ||
+                skill == null || rule == null || (rule.Kind != TargetKind.Monster && rule.Kind != TargetKind.Enemy) ||
+                !SkillReady(skill, true)) return false;
+            var allowed = _native.SkillTargets(skill);
+            return allowed != null && allowed.Contains(targetId);
+        }
+
+        private void UseWorldTargetSkill() {
+            long targetId = _worldTargetMonsterId;
+            long sn = _worldTargetSn;
+            if (targetId == 0 || !_native.Refresh() || !_native.CanAct(_attempted) || _native.Sn != sn ||
+                !CanUseSkillOnMonster(targetId, out var skill) || skill == null ||
+                _native.Logic?.battle.GetPlayerDataById(targetId)?.characterType != CharacterType.Monster ||
+                _native.Logic?.battle.GetPlayerDataById(targetId)?.player == null) {
+                ClearWorldTargetSelection();
+                return;
+            }
+
+            bool locked = false, sent = false;
+            try {
+                var rule = _rules.Skills[skill.skillId];
+                var allowed = _native.SkillTargets(skill);
+                if (allowed == null || !allowed.Contains(targetId) || !SkillReady(skill, true)) {
+                    ClearWorldTargetSelection();
+                    return;
+                }
+                ClearWorldTargetSelection();
+                _attempted = sn;
+                MarkInputConsume.Consume();
+                _native.Forbid();
+                locked = true;
+                _nativeClickLocked = false;
+                _unlockNativeClickPending = false;
+                var nativeButton = _native.View!.com_Skill.btn_Skill;
+                nativeButton.touchable = false;
+                nativeButton.grayed = true;
+                sent = true;
+                skill.RequestReleaseSkillBySelectTarget(sn, new List<long> { targetId });
+                if (rule.Kind == TargetKind.Player) _native.Logic!.action.playerAction = PlayerActionEnum.NONE;
+            } catch (Exception ex) {
+                if (locked && !sent) {
+                    try { _native.RecoverBeforeSend(sn); } catch (Exception) { }
+                }
+                SdkLog.Warn("DirectTargetCast", Lang.Get("log_world_skill_failed") + ex.Message);
+                ClearWorldTargetSelection();
+            }
         }
 
         private void UpdateLine() {

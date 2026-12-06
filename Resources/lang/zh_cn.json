@@ -56,7 +56,7 @@
   "log_skill_badge_unavailable": "技能目标图标暂不可用，不影响技能指向施放：",
   "log_skill_cast_paused": "技能快捷施放已暂停，请手动操作：",
   "log_target_preview_unavailable": "原版目标提示暂不可用，不影响快捷施放：",
-  "mod_description": "效果牌与技能指向施放，支持建筑牌手牌单击瞄准。",
+  "mod_description": "点击地图上的怪物或地块，直接选择可用的效果牌、建筑牌；符合条件时也可直接发动技能。",
   "mod_display_name": "效果牌与技能指向施放",
   "panel_aim": "请指向目标",
   "panel_confirm": "确认使用",
@@ -75,5 +75,12 @@
   "target_unavailable": "不可用",
   "target_use_action": "给 {0} 使用 {1}",
   "config_monster_direct_drag": "拖动原版手牌时，允许直接瞄准地图上的怪物。关闭后仍可通过怪物预选列表（若开启）或原版怪物选择窗口选择目标。",
-  "config_monster_preselect": "拖动怪物目标效果牌时显示原版怪物预选列表。关闭后不显示该列表；仍可使用地图直接瞄准（若开启）或原版怪物选择窗口。"
+  "config_monster_preselect": "拖动怪物目标效果牌时显示原版怪物预选列表。关闭后不显示该列表；仍可使用地图直接瞄准（若开启）或原版怪物选择窗口。",
+  "target_action_list_title": "选择对 {0} 使用的卡牌",
+  "target_action_skill_button": "发动技能",
+  "log_world_selection_unavailable": "目标选择列表暂不可用：",
+  "log_world_skill_failed": "目标列表中的技能施放失败：",
+  "log_world_card_failed": "目标列表中的卡牌使用失败：",
+  "error_world_selection_create": "无法创建目标选择列表",
+  "error_world_selection_target_lost": "目标已失效，无法使用卡牌"
 }
