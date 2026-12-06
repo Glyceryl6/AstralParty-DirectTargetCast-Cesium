@@ -520,7 +520,6 @@ namespace DirectTargetCast.Features {
             bool locked = false, sendStarted = false;
             try {
                 var rule = _rules.Skills[skill.skillId];
-                BeginWorldWait(sn, targetId, null);
                 _attempted = sn;
                 MarkInputConsume.Consume();
                 _native.Forbid();
@@ -531,8 +530,11 @@ namespace DirectTargetCast.Features {
                 nativeButton.touchable = false;
                 nativeButton.grayed = true;
                 sendStarted = true;
+                // The stock target-skill request clears CardSN immediately. It is not a
+                // card-use wait, so do not leave the picker showing "waiting for card".
                 skill.RequestReleaseSkillBySelectTarget(sn, new List<long> { targetId });
                 if (rule.Kind == TargetKind.Player) _native.Logic!.action.playerAction = PlayerActionEnum.NONE;
+                ClearWorldTargetSelection();
             } catch (Exception ex) {
                 if (locked && !sendStarted) {
                     try { _native.RecoverBeforeSend(sn); } catch (Exception) { }

@@ -86,5 +86,9 @@
   "target_action_reselect": "选择卡牌或技能，然后重新选择目标",
   "target_action_waiting": "等待原版出牌结果…",
   "config_world_diagnostics": "记录地图目标列表的点击检测和操作状态（排查用）",
-  "log_world_diagnostics": "地图目标诊断："
+  "log_world_diagnostics": "地图目标诊断：",
+  "target_action_close": "关闭",
+  "error_native_skill_button_missing": "无法加载原版发动技能按钮",
+  "error_native_close_button_missing": "无法加载原版关闭按钮",
+  "target_action_skill_aim": "选择技能目标"
 }

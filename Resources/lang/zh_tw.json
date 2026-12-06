@@ -86,5 +86,9 @@
   "target_action_reselect": "選擇卡牌或技能，然後重新選擇目標",
   "target_action_waiting": "等待原版出牌結果…",
   "config_world_diagnostics": "記錄地圖目標列表的點擊偵測與操作狀態（排查用）",
-  "log_world_diagnostics": "地圖目標診斷："
+  "log_world_diagnostics": "地圖目標診斷：",
+  "target_action_close": "關閉",
+  "error_native_skill_button_missing": "無法載入原版發動技能按鈕",
+  "error_native_close_button_missing": "無法載入原版關閉按鈕",
+  "target_action_skill_aim": "選擇技能目標"
 }

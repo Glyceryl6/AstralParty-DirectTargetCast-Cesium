@@ -86,5 +86,9 @@
   "target_action_reselect": "カードまたはスキルを選び、対象を選び直す",
   "target_action_waiting": "カード使用結果を待機中…",
   "config_world_diagnostics": "マップ対象のクリック検出と操作状態を記録します（診断用）",
-  "log_world_diagnostics": "マップ対象の診断："
+  "log_world_diagnostics": "マップ対象の診断：",
+  "target_action_close": "閉じる",
+  "error_native_skill_button_missing": "標準のスキルボタンを読み込めません",
+  "error_native_close_button_missing": "標準の閉じるボタンを読み込めません",
+  "target_action_skill_aim": "スキルの対象を選択"
 }
