@@ -85,21 +85,30 @@ namespace DirectTargetCast.Features {
             _worldClickFrame = Time.frameCount;
             Vector2 point = Stage.inst.touchPosition;
             if (_worldPanel.ContainsPointer) return false;
-            if (_worldAimCard == null && _worldAimSkill == null && Targeting.IsActionListPointer(_native, point)) {
-                ClearWorldTargetSelection(); return false;
+            try {
+                // 等待服务器确认期间，先处理外部点击，避免后面的原生目标列表判断清除待处理状态。
+                if (_worldWaiting) {
+                    if (GRoot.inst.hasModalWindow || GRoot.inst.modalWaiting || GRoot.inst.hasAnyPopup)
+                        return false;
+                    if ((point - _worldPressPoint).sqrMagnitude > WorldClickThreshold * WorldClickThreshold) {
+                        LogWorldClick("waiting_drag_ignored"); return false;
+                    }
+                    DismissWorldTargetSelection();
+                    LogWorldClick("waiting_click_dismissed");
+                    MarkInputConsume.Consume();
+                    _worldConsumeFrame = Time.frameCount;
+                    return true;
+                }
+                if (_worldAimCard == null && _worldAimSkill == null && Targeting.IsActionListPointer(_native, point)) {
+                    ClearWorldTargetSelection(); return false;
+                }
             }
+            catch (Exception ex) { FailWorldTargetSelection(ex); return false; }
             if (_worldPressBlocked || !WorldInputAvailable() ||
                 (point - _worldPressPoint).sqrMagnitude > WorldClickThreshold * WorldClickThreshold) {
                 LogWorldClick("press_blocked_or_dragged"); return false;
             }
             try {
-                if (_worldWaiting) {
-                    // A native result/confirmation popup may be dismissed independently.
-                    // The waiting list must not consume or close on that interaction.
-                    if (!GRoot.inst.hasModalWindow && !GRoot.inst.modalWaiting && !GRoot.inst.hasAnyPopup)
-                        ClearWorldTargetSelection();
-                    return false;
-                }
                 if (!_native.Refresh() || !CanWorldAct() || IsPointerOnHandUi(point)) {
                     LogWorldClick("blocked");
                     ClearWorldTargetSelection(); return false;
@@ -264,7 +273,7 @@ namespace DirectTargetCast.Features {
                 return;
             }
             if (InputService.IsKeyDown(KeyCode.Escape) || InputService.IsMouseButtonPressed(1)) {
-                ClearWorldTargetSelection(); return;
+                DismissWorldTargetSelection(); return;
             }
             if (!WorldInputAvailable() || _native.Logic?.battle.curPlayerId != _native.Self?.player?.Id ||
                 _native.Self?.Property?.HP.Value <= 0) { ClearWorldTargetSelection(); return; }
@@ -279,12 +288,21 @@ namespace DirectTargetCast.Features {
                 // Give the stock hand renderer and property updates a short stable frame window.
                 if (_worldReadySince < 0f) { _worldReadySince = Time.unscaledTime; return; }
                 if (Time.unscaledTime - _worldReadySince < .20f) return;
+                if (!_worldPanel.Visible) {
+                    // 用户在等待期间关闭了窗口：保留请求状态直到新权限确认，再允许重新点选目标。
+                    LogWorldClick("next_card_action_ready_after_dismiss");
+                    ClearWorldTargetSelection();
+                    return;
+                }
+                // 窗口仍打开时沿用原来的目标会话，按新 CardSN 和 UsableCards 刷新，允许连续出牌。
                 _worldWaiting = false;
                 _worldTargetSn = _native.Sn;
                 _worldNextRefresh = 0f;
                 _worldPanel.SetWaiting(false);
-                // A killed monster or an occupied building slot must not be reused.
-                if (_worldTargetCharacterId != 0 && !WorldTargetAlive(_worldTargetCharacterId)) SwitchToWorldRetarget();
+                if (_worldTargetCharacterId != 0 && !WorldTargetAlive(_worldTargetCharacterId))
+                    SwitchToWorldRetarget();
+                LogWorldClick("next_card_action_ready");
+                return;
             }
             if (!CanWorldAct() || _native.Sn != _worldTargetSn) { ClearWorldTargetSelection(); return; }
             if (_worldAimCard != null || _worldAimSkill != null) {
@@ -394,7 +412,7 @@ namespace DirectTargetCast.Features {
                 title = Lang.Format("target_action_list_title", "[color=#FF6060]" + name.Replace('[', '［').Replace(']', '］') + "[/color]");
             }
             if (!_worldPanel.Show(_native, title, cards, showSkill, OnWorldTargetCardSelected,
-                UseWorldTargetSkill, ClearWorldTargetSelection, _worldTargetAnchor))
+                UseWorldTargetSkill, DismissWorldTargetSelection, _worldTargetAnchor))
                 throw new InvalidOperationException(Lang.Get("error_world_selection_create"));
             if (_worldTargetCharacterId != 0) _targeting.SetWorldCharacterHover(_native, _worldTargetCharacterId, true);
             else if (_worldTargetLand != null) _targeting.HighlightLand(_worldTargetLand);
@@ -555,6 +573,19 @@ namespace DirectTargetCast.Features {
                 logic.account != null && self.player.Id == logic.account.GetPlayerID() &&
                 logic.battle.curPlayerId == self.player.Id && self.Property.HP.Value > 0 &&
                 logic.action?.playerAction != PlayerActionEnum.MOVE;
+        }
+
+        // 关闭等待中的面板只隐藏界面，保留服务器确认状态；新一轮出牌权限到达后再清理旧会话。
+        private void DismissWorldTargetSelection() {
+            if (!_worldWaiting) { ClearWorldTargetSelection(); return; }
+            _worldPanel.Hide();
+            _worldHoverPreview.Hide();
+            _worldLine.Hide();
+            ClearWorldRetargetAim();
+            _targeting.Clear();
+            _preview.Hide();
+            ClearBuildingPreview();
+            LogWorldClick("waiting_panel_dismissed");
         }
 
         private void ClearWorldTargetSelection() {
