@@ -1,6 +1,6 @@
 # DirectTargetCast
 
-**Version:** 1.6.5
+**Version:** 1.6.7
 **Author:** Glyceryl6
 **CesiumLoader SDK:** 4.1.14
 
@@ -62,7 +62,7 @@ The extra skill shortcut and the previous quick-card panel have been removed. Th
 ## Continuing an action
 
 - After a card request, the list stays visible in a disabled waiting state until the game confirms the action and publishes the next usable action. After a skill request, the picker closes immediately because the native skill request consumes the current card-action sequence.
-- Continue on the same valid target. If that target is defeated or no longer has available actions (for example, after construction occupies a tile), the list switches to retarget mode when other valid targets exist.
+- When the game confirms another card action, the old target window closes. Click a target again to open a fresh list based on the updated hand and available uses.
 - Click a card or skill in retarget mode, then aim the native line and click the new valid target. The mod never chooses a target or uses the remaining cards on its own.
 - Identical cards share a thumbnail with a count at its lower left. Temporary, purified, differently priced or differently described cards are not merged. A click uses one copy.
 - Close with the × button, Escape, right click, or a click on blank space. The list closes when the turn changes, no legal actions remain, or confirmation times out.
