@@ -1,6 +1,6 @@
 # DirectTargetCast（效果牌与技能指向施放）
 
-**版本：1.6.3**
+**版本：1.6.4**
 **作者：Glyceryl6**
 **CesiumLoader SDK：4.1.14**
 
@@ -82,6 +82,7 @@ AstralParty_ModLoader/mods/DirectTargetCast/config.json
 | `skills.enabled` | `true` | 启用主动技能指向施放 |
 | `cards.drag.monster_direct.enabled` | `true` | 拖动原版手牌时，允许直接命中地图怪物 |
 | `cards.drag.monster_preselect.enabled` | `true` | 拖动怪物目标卡牌时显示原版怪物预选列表 |
+| `cards.skip_effect_result_animation` | `true` | 跳过效果牌使用后的翻牌展示，让效果更快出现；反制牌不受影响 |
 | `debug.world_selection` | `false` | 排查地图点击、目标命中、手牌与操作状态 |
 
 额外技能快捷键和快捷卡牌面板已移除，不再提供对应的按键设置。

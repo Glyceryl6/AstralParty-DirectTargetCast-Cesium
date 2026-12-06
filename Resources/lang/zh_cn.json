@@ -85,6 +85,7 @@
   "error_world_selection_target_lost": "目标已失效，无法使用卡牌",
   "target_action_reselect": "选择卡牌或技能，然后重新选择目标",
   "target_action_waiting": "等待原版出牌结果…",
+  "config_skip_effect_result_animation": "跳过效果牌使用后的翻牌展示，让卡牌效果更快出现；反制牌不受影响。",
   "config_world_diagnostics": "记录地图目标列表的点击检测和操作状态（排查用）",
   "log_world_diagnostics": "地图目标诊断：",
   "target_action_close": "关闭",

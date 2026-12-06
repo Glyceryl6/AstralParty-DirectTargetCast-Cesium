@@ -7,17 +7,19 @@ using DirectTargetCast.Features;
 namespace DirectTargetCast {
     public sealed class DirectTargetCastMod : ModBase {
         private AimService? _service;
+        private EffectCardResultSkip? _effectCardResultSkip;
         private ModConfig? _config;
         private bool _configurationReady;
         private bool _serviceFault;
         private bool _configWarned;
 
         public override string Name => "DirectTargetCast";
-        public override string Version => "1.6.2";
+        public override string Version => "1.6.4";
         public override string Author => "Glyceryl6";
         public override string Description => Lang.Get("mod_description");
 
         public override void OnInitialize() {
+            _effectCardResultSkip = new EffectCardResultSkip();
             try { _service = new AimService(new TargetRules()); }
             catch (Exception ex) {
                 _serviceFault = true;
@@ -47,6 +49,10 @@ namespace DirectTargetCast {
                     Lang.For("zh_cn", "config_monster_preselect"),
                     Lang.For("zh_tw", "config_monster_preselect"),
                     Lang.For("en_us", "config_monster_preselect")));
+                config.SetDefault("cards.skip_effect_result_animation", true, ConfigDoc.Of(
+                    Lang.For("zh_cn", "config_skip_effect_result_animation"),
+                    Lang.For("zh_tw", "config_skip_effect_result_animation"),
+                    Lang.For("en_us", "config_skip_effect_result_animation")));
                 config.SetDefault("debug.world_selection", false, ConfigDoc.Of(
                     Lang.For("zh_cn", "config_world_diagnostics"),
                     Lang.For("zh_tw", "config_world_diagnostics"),
@@ -64,7 +70,9 @@ namespace DirectTargetCast {
         }
 
         private void ReloadConfiguration() {
-            if (_config == null || _service == null) return;
+            if (_config == null) return;
+            _effectCardResultSkip?.Configure(_config.GetBool("cards.skip_effect_result_animation", true));
+            if (_service == null) return;
             _service.Configure(
                 _config.GetBool("cards.enabled", true),
                 _config.GetBool("skills.enabled", true),
@@ -83,6 +91,8 @@ namespace DirectTargetCast {
                 EnsureConfiguration();
                 if (!_configurationReady) return;
             }
+            try { _effectCardResultSkip?.Tick(); }
+            catch (Exception ex) { SdkLog.Warn(Name, "效果牌快速结算功能出现异常：" + ex.Message); }
             if (_service == null || _serviceFault) return;
             try { _service.Tick(); }
             catch (Exception ex) {
@@ -96,7 +106,13 @@ namespace DirectTargetCast {
 
         public override void OnUnload() {
             try { _service?.Dispose(); }
-            finally { _service = null; _config = null; _configurationReady = false; }
+            finally {
+                _effectCardResultSkip?.Dispose();
+                _effectCardResultSkip = null;
+                _service = null;
+                _config = null;
+                _configurationReady = false;
+            }
         }
     }
 }

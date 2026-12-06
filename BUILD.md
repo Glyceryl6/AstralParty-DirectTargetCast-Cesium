@@ -1,4 +1,4 @@
-# DirectTargetCast 1.6.3 - Build Notes
+# DirectTargetCast 1.6.4 - Build Notes
 
 ## Project
 
@@ -15,12 +15,12 @@
 - A skill-only panel can be shown. The world session requires the local player's current `CARD` operation and revalidates the native sequence and hand before every request.
 - A sent action enters a non-interactive waiting state. No additional request is made until a new `CardSN` arrives, the stock UI permits action, and state settles for 0.20 seconds. The waiting state may survive temporary hand-panel hiding; it terminates on a turn/room change, move phase, manual cancellation or a 25-second timeout. No speculative use-count increments or finished-SN edits are made by the picker.
 - If the original target remains usable, refresh its actions; otherwise collect cards with at least one native valid target and switch to retarget mode. Click a card/skill, then aim the stock line. No automatic target selection is performed.
-- `WorldTargetSelectionPanel` uses `UICom_BuffInfo.di` (or the stock mark-preview background if the Common component cannot be created), native card renderers and a two-layer rounded outline. The close control is cloned from a native close button (`BattleRelicInfo`, `Rule`, or `ActivityPopup` package); the skill action clones the complete `UIHandCard_Com_Skill` component so the original button skin, text, cooldown overlay and state transitions are retained. The fallback that rendered a text `×` inside a generic cancel button has been removed.
+- `WorldTargetSelectionPanel` uses `UICom_BuffInfo.di` (or the stock mark-preview background if the Common component cannot be created), native card renderers and a two-layer rounded outline. The close control prefers a native close button (`BattleRelicInfo`, `Rule`, or `ActivityPopup` package), then falls back to a self-contained button if those optional packages are unavailable; the skill action clones the complete `UIHandCard_Com_Skill` component so the original button skin, text, cooldown overlay and state transitions are retained. The fallback does not depend on any original UI package.
 - The title bar uses FairyGUI's native draggable/`StartDrag` flow to move the panel itself. Eight opaque `GComponent` edge/corner hit areas capture touch movement with `EventContext.CaptureTouch`; their opaque hit regions keep Unity's camera controller from treating the gesture as a map drag. The root remains at scale 1; only whole card visuals scale. User size is session-local, viewport-clamped, and is not persisted to config.
 - World target projection follows the game's own `UIBattleInfoPanel` convention: `WorldToScreenPoint`, invert screen Y, then pass raw screen coordinates to `GRoot.GlobalToLocal`. Do not multiply by Stage/Screen ratios. `FollowTarget` retains the last visible window position when projection is unavailable and preserves the chosen offset after dragging or resizing. `SkillAimLine` attaches the native 1013 effect to a full-screen graph under `GRoot`, above the picker, so the connection remains visible even when the original expression window is hidden.
 - Card requests enter the native action wait state. Skill requests call the native `RequestReleaseSkillBySelectTarget`, which clears `CardSN` immediately; the picker closes after a skill is submitted and the skill-aim title is used during retarget aiming instead of the card-wait label.
 - The extra `TargetPreview` instance uses the same native aim prompt and `CardImpactPreview` without receiving pointer input; it is hidden on wait/retarget aim/close and disposed on detach.
-- Card grouping uses the native card renderers. Group key: ID, temporary status, purification count, effective cost, current description. The representative GUID and widget identity are checked before use. Each click consumes one card. `debug.world_selection` logs input and state only when enabled.
+- Card grouping uses the native card renderers. Group key: ID, temporary status, purification count, effective cost, current description. The representative GUID and widget identity are checked before use. Each click consumes one card. `debug.world_selection` logs input and state only when enabled. `cards.skip_effect_result_animation` skips the result-window display for ordinary `CardType.Effect` cards; the movement-state cleanup used by cards 20011 and 20026 is retained. Reversed-card results and `CardType.Counter` cards keep the native result flow.
 
 ### Manual regression checks
 
@@ -32,7 +32,8 @@
 6. Resize the picker from each edge and corner. Release outside the window and verify no card is used, UI labels keep their size and thumbnails remain within the panel. Test many cards and changed resolution.
 7. Hover damage/heal/building cards and compare their tooltip against click-to-aim. Verify the tooltip cannot intercept a click and disappears on release/cancel/wait. Test the native background and optional glow.
 8. Click the left teammate row during a valid action: its native info window should open; while aiming a valid card/skill, the same row must remain selectable. Check camera pan/zoom and off-screen/re-entry behavior. Verify the connection line follows the target even if the expression window is hidden.
-9. Drag the title bar and all eight resize handles. Confirm the map does not move during either operation, the native close button responds, and the full native skill component retains the game's hover/pressed/cooldown states. Use a skill and verify the picker closes instead of showing the card-wait label.
+9. Enable and disable `cards.skip_effect_result_animation`; ordinary effect cards should resolve without the result flip display, while counter cards and reversed-card results retain the native presentation.
+10. Drag the title bar and all eight resize handles. Confirm the map does not move during either operation, both native and fallback close buttons respond, and the full native skill component retains the game's hover/pressed/cooldown states. Use a skill and verify the picker closes instead of showing the card-wait label.
 
 ## Archived source
 

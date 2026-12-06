@@ -85,6 +85,7 @@
   "error_world_selection_target_lost": "選択した対象は利用できなくなりました",
   "target_action_reselect": "カードまたはスキルを選び、対象を選び直す",
   "target_action_waiting": "カード使用結果を待機中…",
+  "config_skip_effect_result_animation": "効果カード使用後の反転演出を省略し、効果をより早く表示します。反撃カードには影響しません。",
   "config_world_diagnostics": "マップ対象のクリック検出と操作状態を記録します（診断用）",
   "log_world_diagnostics": "マップ対象の診断：",
   "target_action_close": "閉じる",
