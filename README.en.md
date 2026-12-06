@@ -1,6 +1,6 @@
 # DirectTargetCast
 
-**Version:** 1.6.4
+**Version:** 1.6.5
 **Author:** Glyceryl6
 **CesiumLoader SDK:** 4.1.14
 
@@ -82,7 +82,8 @@ AstralParty_ModLoader/mods/DirectTargetCast/config.json
 | `skills.enabled` | `true` | Enable active-skill targeting |
 | `cards.drag.monster_direct.enabled` | `true` | Allow dragging a native hand card directly onto a map monster |
 | `cards.drag.monster_preselect.enabled` | `true` | Show the native monster pre-selection list while dragging monster-target cards |
-| `cards.skip_effect_result_animation` | `true` | Skip the post-use flip display for effect cards so results appear sooner; counter cards are unaffected |
+| `cards.skip_effect_result_animation` | `true` | Skip the result-card flip when you use an effect card; counter cards are unaffected |
+| `cards.skip_teammate_effect_result_animation` | `true` | Skip the result-card flip when a teammate uses an effect card. When disabled, the native animation is shown on this client only; teammates’ own clients, opponents, and counter cards are unaffected |
 | `debug.world_selection` | `false` | Log world target clicks and action state for troubleshooting |
 
 The additional skill shortcut and the old quick-card panel are no longer available.
