@@ -1,4 +1,4 @@
-# DirectTargetCast 1.6.2 - Build Notes
+# DirectTargetCast 1.6.3 - Build Notes
 
 ## Project
 
@@ -11,11 +11,16 @@
 
 `Features/AimService.World.cs` owns the map selection session. It captures a left-button press/release at FairyGUI Stage and uses the SDK held-button edge as a fallback, deduplicated by frame. Actual hand art and operation buttons block world selection; the full hand container does not. A valid `UICom_AttrInfo` nameplate click resolves its `PlayerData`, and only an accepted picker click cancels the stock click. The click-consumed frame is skipped during panel refresh.
 
-- `Targeting.DetectPanelTarget` uses native player rows, world nameplates and the stock scene ray. Native `Card.GetTargetPlayers()` and the skill selector remain authoritative for target restrictions. Land selection uses native range and building-slot checks.
+- `Targeting.DetectPanelTarget` accepts native player rows only when explicitly aiming; the initial world click rejects them at press/release and in target detection. The world picker otherwise uses map nameplates and the stock scene ray. Native `Card.GetTargetPlayers()` and the skill selector remain authoritative for target restrictions. Land selection uses native range and building-slot checks.
 - A skill-only panel can be shown. The world session requires the local player's current `CARD` operation and revalidates the native sequence and hand before every request.
 - A sent action enters a non-interactive waiting state. No additional request is made until a new `CardSN` arrives, the stock UI permits action, and state settles for 0.20 seconds. The waiting state may survive temporary hand-panel hiding; it terminates on a turn/room change, move phase, manual cancellation or a 25-second timeout. No speculative use-count increments or finished-SN edits are made by the picker.
 - If the original target remains usable, refresh its actions; otherwise collect cards with at least one native valid target and switch to retarget mode. Click a card/skill, then aim the stock line. No automatic target selection is performed.
-- `WorldTargetSelectionPanel` uses the stock preview HUD and native card renderers. Group key: ID, temporary status, purification count, effective cost, current description. The representative GUID and widget identity are checked before use. Each click consumes one card. `debug.world_selection` logs input and state only when enabled.
+- `WorldTargetSelectionPanel` uses `UICom_BuffInfo.di` (or the stock mark-preview background if the Common component cannot be created), native card renderers and a two-layer rounded outline. The close control is cloned from a native close button (`BattleRelicInfo`, `Rule`, or `ActivityPopup` package); the skill action clones the complete `UIHandCard_Com_Skill` component so the original button skin, text, cooldown overlay and state transitions are retained. The fallback that rendered a text `×` inside a generic cancel button has been removed.
+- The title bar uses FairyGUI's native draggable/`StartDrag` flow to move the panel itself. Eight opaque `GComponent` edge/corner hit areas capture touch movement with `EventContext.CaptureTouch`; their opaque hit regions keep Unity's camera controller from treating the gesture as a map drag. The root remains at scale 1; only whole card visuals scale. User size is session-local, viewport-clamped, and is not persisted to config.
+- World target projection follows the game's own `UIBattleInfoPanel` convention: `WorldToScreenPoint`, invert screen Y, then pass raw screen coordinates to `GRoot.GlobalToLocal`. Do not multiply by Stage/Screen ratios. `FollowTarget` retains the last visible window position when projection is unavailable and preserves the chosen offset after dragging or resizing. `SkillAimLine` attaches the native 1013 effect to a full-screen graph under `GRoot`, above the picker, so the connection remains visible even when the original expression window is hidden.
+- Card requests enter the native action wait state. Skill requests call the native `RequestReleaseSkillBySelectTarget`, which clears `CardSN` immediately; the picker closes after a skill is submitted and the skill-aim title is used during retarget aiming instead of the card-wait label.
+- The extra `TargetPreview` instance uses the same native aim prompt and `CardImpactPreview` without receiving pointer input; it is hidden on wait/retarget aim/close and disposed on detach.
+- Card grouping uses the native card renderers. Group key: ID, temporary status, purification count, effective cost, current description. The representative GUID and widget identity are checked before use. Each click consumes one card. `debug.world_selection` logs input and state only when enabled.
 
 ### Manual regression checks
 
@@ -24,6 +29,10 @@
 3. With multiple uses available, use a duplicate card and check that the count drops after the new action is ready; verify a building that grants an extra use can continue without closing the list.
 4. Kill the original monster while another valid target remains. Confirm the list changes to retarget mode, then click a card, aim and use it on the new target. Check invalid/out-of-range targets cannot submit. If no further action is permitted, the list closes.
 5. Test cancellation, a delayed response, phase changes, and a pooled/replaced card widget. No duplicate request is allowed. Check all five languages.
+6. Resize the picker from each edge and corner. Release outside the window and verify no card is used, UI labels keep their size and thumbnails remain within the panel. Test many cards and changed resolution.
+7. Hover damage/heal/building cards and compare their tooltip against click-to-aim. Verify the tooltip cannot intercept a click and disappears on release/cancel/wait. Test the native background and optional glow.
+8. Click the left teammate row during a valid action: its native info window should open; while aiming a valid card/skill, the same row must remain selectable. Check camera pan/zoom and off-screen/re-entry behavior. Verify the connection line follows the target even if the expression window is hidden.
+9. Drag the title bar and all eight resize handles. Confirm the map does not move during either operation, the native close button responds, and the full native skill component retains the game's hover/pressed/cooldown states. Use a skill and verify the picker closes instead of showing the card-wait label.
 
 ## Archived source
 

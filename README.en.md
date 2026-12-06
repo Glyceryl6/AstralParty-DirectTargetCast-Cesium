@@ -1,6 +1,6 @@
 # DirectTargetCast
 
-**Version:** 1.6.2
+**Version:** 1.6.3
 **Author:** Glyceryl6
 **CesiumLoader SDK:** 4.1.14
 
@@ -16,6 +16,15 @@ DirectTargetCast lets you click a monster, teammate or tile on the map, then cho
 - Click a card to use it on the selected character directly. You do not need to drag the hand card or open the native target-selection window.
 - If the current active skill can also target the character, a **Use Skill** button appears below the cards.
 - Clicking another valid target switches the target. Clicking an empty area with no valid target closes the panel.
+
+### Resize and follow the target
+
+- The picker uses the native rounded monster-Buff background. Its close control and **Use Skill** button are cloned from native game buttons instead of being drawn by the mod.
+- Drag the title bar to move the window; drag any edge or corner to resize it. The mod captures pointer input during both operations so the map does not pan at the same time. Full card previews scale proportionally while the title, count badges and tooltip text keep their font sizes. The chosen size is retained for the current mod session.
+- Hover a card to see the same native-style cast prompt used by aim mode, including the card name and, where applicable, estimated damage or healing. In retarget mode only the card name is shown until a new target is selected.
+- A highlighted border and an independently mounted native mark line connect the picker to the highlighted map target, even while the original expression window is hidden.
+- The picker follows the target when the camera moves or zooms. When the target is outside the view, the window stays in its last position and the connection line is hidden until the target returns.
+- Normal clicks on the left teammate information list open the native player details, not the picker. Active card/skill aiming can still select a legal teammate there.
 
 ### Click a tile to choose a card
 
@@ -52,12 +61,12 @@ The extra skill shortcut and the previous quick-card panel have been removed. Th
 
 ## Continuing an action
 
-- The list stays visible in a disabled waiting state after each card or skill request. It is refreshed only when the game publishes a new usable action for your turn.
+- After a card request, the list stays visible in a disabled waiting state until the game confirms the action and publishes the next usable action. After a skill request, the picker closes immediately because the native skill request consumes the current card-action sequence.
 - Continue on the same valid target. If that target is defeated or no longer has available actions (for example, after construction occupies a tile), the list switches to retarget mode when other valid targets exist.
 - Click a card or skill in retarget mode, then aim the native line and click the new valid target. The mod never chooses a target or uses the remaining cards on its own.
 - Identical cards share a thumbnail with a count at its lower left. Temporary, purified, differently priced or differently described cards are not merged. A click uses one copy.
 - Close with the × button, Escape, right click, or a click on blank space. The list closes when the turn changes, no legal actions remain, or confirmation times out.
-- Monster nameplates and the player action list can also be clicked. A skill-only list is allowed if the native skill is ready for that target.
+- Monster map nameplates can also be clicked. The left player action list keeps its native information click; it remains selectable while aiming a card or skill. A skill-only list is allowed if the native skill is ready for that target.
 
 ## Configuration
 
