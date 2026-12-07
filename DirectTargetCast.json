@@ -1,7 +1,7 @@
 {
   "id": "DirectTargetCast",
   "name": "效果牌与技能指向施放",
-  "version": "1.6.9",
+  "version": "1.7.0",
   "author": "Glyceryl6",
   "description": "右键选择地图目标或行动栏中的玩家，直接使用卡牌和技能，轻松切换同格目标，还可跳过效果牌和建筑牌的翻牌动画。",
   "permissions": 7,

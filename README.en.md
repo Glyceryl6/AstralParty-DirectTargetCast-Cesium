@@ -1,6 +1,6 @@
 # DirectTargetCast
 
-**Version:** 1.6.9
+**Version:** 1.7.0
 **Author:** Glyceryl6
 **CesiumLoader SDK:** 4.1.14
 
@@ -20,7 +20,7 @@ Right-click a monster, player, tile, or a player in the turn-order list to see a
 - Drag the window's top area to move it, or its edges and corners to resize it. The window follows its map target or stays anchored to the turn-order row.
 - Hover a card to see the native-style cast prompt and estimated damage or healing when applicable.
 - Native hand-card dragging, click-to-aim and the skill shortcut remain available. In retarget aim mode, left-click confirms the target and right-click cancels aiming.
-- After a card is used, the panel waits for the game's confirmation. It refreshes if another card action is allowed; if dismissed, it can be reopened once that action is ready. Using a skill closes the panel.
+- After a card is used, the panel waits for the game's confirmation. It refreshes if another action is allowed, including when a card or character effect reduces skill cooldown; if dismissed, it can be reopened once the action is ready.
 - Independently skip effect/building card flip animations for yourself or teammates. Counter cards are unaffected.
 
 ## Configuration
