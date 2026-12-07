@@ -25,8 +25,12 @@ namespace DirectTargetCast.Features {
         private CharacterAnimator? _actor;
         private bool _oldRow, _oldActor, _hoverValid;
         private Color _oldRowColor;
-        private GGraph? _worldRowOutline;
-        private float _worldRowWidth, _worldRowHeight;
+        private SpriteRenderer? _raisedSprite;
+        private int _oldSpriteOrder, _raisedSpriteOrder;
+        private UICom_AttrInfo? _raisedInfo;
+        private int _oldInfoOrder, _raisedInfoOrder, _oldInfoIndex;
+        private Color _oldInfoName, _oldInfoHP;
+        private GGraph? _infoGlow;
         private readonly LandAimVisual _landVisual = new LandAimVisual();
         private readonly int _mask = LayerMask.GetMask("Character", "MapLand");
         private readonly int _landMask = LayerMask.GetMask("MapLand");
@@ -204,36 +208,80 @@ namespace DirectTargetCast.Features {
             }
             if (actor != null && actor.IsHide()) actor = null;
             SetHover(row, actor, valid);
-            if (row != null) UpdateWorldRowOutline(row);
+            if (target.characterType == CharacterType.Monster && valid && actor != null)
+                RaiseSelectedMonster(native, targetId, actor);
+            else RestoreSelectedMonster();
         }
 
-        // The native hover art may cover only part of a skin's row. Add a passive
-        // outline covering the complete row, never intercepting player-info clicks.
-        private void UpdateWorldRowOutline(UIBattleInfo_Button_PlayerInfo row) {
+        // Use native CharacterAnimator outline; only change display order for the selected
+        // monster, never its position/collider or gameplay state. Restore owned changes.
+        private void RaiseSelectedMonster(NativeContext native, long id, CharacterAnimator actor) {
             try {
-                if (_worldRowOutline == null || _worldRowOutline.isDisposed || !ReferenceEquals(_worldRowOutline.parent, row)) {
-                    ClearWorldRowOutline();
-                    _worldRowOutline = new GGraph { name = "DirectTargetCast.ActionRowOutline", touchable = false };
-                    row.AddChild(_worldRowOutline);
-                    _worldRowWidth = -1f; _worldRowHeight = -1f;
+                var sprite = actor.GetComponent<SpriteRenderer>();
+                if (sprite != _raisedSprite) {
+                    RestoreSelectedMonster();
+                    if (sprite != null) {
+                        int top = sprite.sortingOrder;
+                        foreach (var other in native.Logic!.battle.PlayerDatas) {
+                            var renderer = other?.CharacterInst?.characterAnimator?.GetComponent<SpriteRenderer>();
+                            if (renderer != null && renderer != sprite && renderer.sortingLayerID == sprite.sortingLayerID)
+                                top = Mathf.Max(top, renderer.sortingOrder);
+                        }
+                        _raisedSprite = sprite; _oldSpriteOrder = sprite.sortingOrder;
+                        _raisedSpriteOrder = Mathf.Min(32767, top + 1);
+                        sprite.sortingOrder = _raisedSpriteOrder;
+                    }
                 }
-                if (_worldRowWidth != row.width || _worldRowHeight != row.height) {
-                    _worldRowWidth = row.width; _worldRowHeight = row.height;
-                    _worldRowOutline.SetXY(0f, 0f);
-                    _worldRowOutline.DrawRect(row.width, row.height, 2, new Color(1f, .83f, .42f, .95f), new Color(1f, .83f, .42f, .07f));
+                var container = native.BattleInfoView?.com_AttrInfos;
+                if (container == null || container.isDisposed) return;
+                UICom_AttrInfo? info = null;
+                for (int i = 0; i < container.numChildren; i++) {
+                    if (container.GetChildAt(i) is UICom_AttrInfo entry && entry.PlayerData?.player?.Id == id) { info = entry; break; }
                 }
-            } catch (Exception) { ClearWorldRowOutline(); }
+                if (ReferenceEquals(info, _raisedInfo) || info == null || info.isDisposed) return;
+                RestoreInfo();
+                _raisedInfo = info; _oldInfoOrder = info.sortingOrder; _oldInfoIndex = container.GetChildIndex(info);
+                _oldInfoName = info.txt_Name.color; _oldInfoHP = info.txt_HP.color;
+                int topInfo = info.sortingOrder;
+                for (int i = 0; i < container.numChildren; i++) topInfo = Mathf.Max(topInfo, container.GetChildAt(i).sortingOrder);
+                _raisedInfoOrder = topInfo + 1;
+                info.sortingOrder = _raisedInfoOrder;
+                var gold = new Color(1f, .83f, .42f, 1f);
+                info.txt_Name.color = gold; info.txt_HP.color = gold;
+                _infoGlow = new GGraph { name = "DirectTargetCast.SelectedMonsterInfo", touchable = false };
+                info.AddChildAt(_infoGlow, 0);
+                _infoGlow.SetXY(-3f, -3f);
+                _infoGlow.SetSize(info.width + 6f, info.height + 6f);
+                _infoGlow.shape.DrawRoundRect(2f, gold, new Color(.12f, .09f, .04f, .30f), 7f, 7f, 7f, 7f);
+            } catch (Exception) { RestoreSelectedMonster(); }
         }
 
-        private void ClearWorldRowOutline() {
-            var outline = _worldRowOutline;
-            _worldRowOutline = null;
-            try { if (outline != null && !outline.isDisposed) { outline.RemoveFromParent(); outline.Dispose(); } } catch (Exception) { }
+        private void RestoreInfo() {
+            var info = _raisedInfo; _raisedInfo = null;
+            var glow = _infoGlow; _infoGlow = null;
+            try { if (glow != null && !glow.isDisposed) { glow.RemoveFromParent(); glow.Dispose(); } } catch (Exception) { }
+            try {
+                if (info != null && !info.isDisposed) {
+                    info.txt_Name.color = _oldInfoName; info.txt_HP.color = _oldInfoHP;
+                    if (info.sortingOrder == _raisedInfoOrder) {
+                        info.sortingOrder = _oldInfoOrder;
+                        if (_oldInfoOrder == 0 && info.parent != null)
+                            info.parent.SetChildIndex(info, Mathf.Clamp(_oldInfoIndex, 0, info.parent.numChildren - 1));
+                    }
+                }
+            } catch (Exception) { }
+        }
+
+        private void RestoreSelectedMonster() {
+            RestoreInfo();
+            var sprite = _raisedSprite; _raisedSprite = null;
+            try { if (sprite != null && sprite.sortingOrder == _raisedSpriteOrder) sprite.sortingOrder = _oldSpriteOrder; } catch (Exception) { }
         }
 
         internal void SetPreviewMonsterHover(NativeContext native, long targetId, bool valid) {
             if (native.Logic?.battle.GetPlayerDataById(targetId)?.characterType != CharacterType.Monster) { Clear(); return; }
-            SetWorldCharacterHover(native, targetId, valid);
+            RestoreSelectedMonster();
+            SetHover(null, native.Logic?.battle.GetPlayerDataById(targetId)?.CharacterInst?.characterAnimator, valid);
         }
 
         private static bool PassiveWorldWindow(Window window) => window is BattleLandTipWindow ||
@@ -262,7 +310,7 @@ namespace DirectTargetCast.Features {
             GObject? hit = HitWithoutHand(native, screen);
             bool blocked = Contains(native.View?.btn_Move, screen) ||
                 Contains(native.View?.com_Skill?.btn_Skill, screen);
-            if (!blocked) {
+            if (!blocked && !IsMapNameplate(hit)) {
                 for (GObject? node = hit; node != null; node = node.parent) {
                     if (node is GButton || node is GTextInput || node is UIHandCard_Button_Card ||
                         (node is Window window && !PassiveWorldWindow(window))) {
@@ -333,34 +381,33 @@ namespace DirectTargetCast.Features {
             }
         }
 
+        private static bool IsMapNameplate(GObject? hit) {
+            for (GObject? node = hit; node != null; node = node.parent)
+                if (node is UICom_AttrInfo || node is UICom_PlayerAttrInfo) return true;
+            return false;
+        }
+
         private long Find(NativeContext native, TargetKind kind, RepeatedField<long>? allowed, Vector2 screen,
             Vector3 worldScreen, GObject? hit, out UIBattleInfo_Button_PlayerInfo? row,
             out CharacterAnimator? actor, out bool valid, bool allowMonster = true, bool worldPicker = false, bool allowPlayerRows = true) {
             row = null; actor = null; valid = false;
             if (!OnScreen(screen)) return 0;
             bool blocked = Contains(native.View?.btn_Move, screen) || Contains(native.View?.com_Skill?.btn_Skill, screen);
-            long nameplateId = 0;
             if (!blocked) {
+                // Like MarkDetectionSystem: only an explicit action-row UI target wins.
+                // Floating character information is not a map target; ignore its whole subtree.
+                if (worldPicker && IsMapNameplate(hit)) hit = null;
                 for (GObject? node = hit; node != null; node = node.parent) {
                     if (node is UIBattleInfo_Button_PlayerInfo entry) { row = entry; break; }
-                    if (worldPicker && node is UICom_AttrInfo attr) {
-                        // The native monster nameplate is a UI target; its Buff graph opens
-                        // a popup on Click. Identify the same actor before that callback runs.
-                        nameplateId = attr.PlayerData?.player?.Id ?? 0L;
-                        break;
-                    }
                     if (node is GButton || node is GTextInput || node is UIHandCard_Button_Card || node == native.View?.com_Skill ||
                         (node is Window window && !(worldPicker ? PassiveWorldWindow(window) : ReferenceEquals(window, UIManager.inst.expression)))) blocked = true;
                 }
-                if (row == null && nameplateId == 0 && !blocked) row = RowAt(native, screen);
+                if (row == null && !blocked) row = RowAt(native, screen);
             }
             long id = 0;
             if (row != null) {
                 if (!allowPlayerRows) { row = null; return 0; }
                 id = row.PlayerData?.player?.Id ?? 0L;
-            } else if (nameplateId != 0) {
-                id = nameplateId;
-                actor = native.Logic?.battle.GetPlayerDataById(id)?.CharacterInst?.characterAnimator;
             } else if (!blocked && BattleSceneController.inst?.mainCamera != null) {
                 var ray = BattleSceneController.inst.mainCamera.ScreenPointToRay(worldScreen);
                 if (Physics.Raycast(ray, out RaycastHit info, 999f, _mask)) {
@@ -433,7 +480,7 @@ namespace DirectTargetCast.Features {
         }
 
         internal void Clear() {
-            ClearWorldRowOutline();
+            RestoreSelectedMonster();
             var row = _row; var actor = _actor;
             bool oldRow = _oldRow, oldActor = _oldActor;
             Color oldRowColor = _oldRowColor;
