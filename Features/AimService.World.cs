@@ -20,7 +20,9 @@ namespace DirectTargetCast.Features {
         private readonly TargetPreview _worldHoverPreview = new TargetPreview(32761);
         private bool _worldSession, _worldWaiting, _worldRetarget, _worldPressed, _worldPressBlocked;
         private Vector2 _worldPressPoint, _worldTargetAnchor;
-        private int _worldClickFrame = -1, _worldConsumeFrame = -1, _worldAimFrame = -1;
+        private int _worldClickFrame = -1, _worldConsumeFrame = -1, _worldAimFrame = -1, _worldPressButton = -1, _worldConsumedButton = -1;
+        private bool _worldFromActionRow;
+        private int? _worldGroupLandId;
         private long _worldTargetCharacterId, _worldTargetSn;
         private UnitLand? _worldTargetLand;
         private float _worldWaitUntil, _worldNextRefresh, _worldReadySince = -1f;
@@ -48,99 +50,109 @@ namespace DirectTargetCast.Features {
                 Stage.inst.onTouchEnd.RemoveCapture(OnWorldTargetTouchEnd);
             } catch (Exception) { }
             _worldClickBound = false;
-            _worldPressed = false;
+            _worldPressed = false; _worldPressButton = -1;
         }
 
         private void OnWorldTargetTouchBegin(EventContext e) {
-            if (e.inputEvent == null || e.inputEvent.button != 0) return;
-            try { RecordWorldPress(); } catch (Exception ex) { FailWorldTargetSelection(ex); }
+            if (e.inputEvent == null) return;
+            int button = e.inputEvent.button;
+            if (button != 1 && (button != 0 || !_worldSession)) return;
+            try { RecordWorldPress(button); } catch (Exception ex) { FailWorldTargetSelection(ex); }
         }
 
-        private void RecordWorldPress() {
-            _worldPressed = true;
+        private void RecordWorldPress(int button) {
+            if (_worldPressed) return;
+            _worldPressed = true; _worldPressButton = button;
             _worldPressPoint = Stage.inst.touchPosition;
-            _worldPressBlocked = !WorldInputAvailable() || _worldPanel.ContainsPointer || IsPointerOnHandUi(_worldPressPoint) ||
-                (_worldAimCard == null && _worldAimSkill == null && Targeting.IsActionListPointer(_native, _worldPressPoint));
+            _worldPressBlocked = !WorldInputAvailable() || _worldPanel.ContainsPointer || IsPointerOnHandUi(_worldPressPoint);
         }
 
         private void OnWorldTargetTouchEnd(EventContext e) {
-            if (e.inputEvent == null || e.inputEvent.button != 0) return;
-            if (CompleteWorldClick() || _worldConsumeFrame == Time.frameCount)
+            if (e.inputEvent == null) return;
+            int button = e.inputEvent.button;
+            bool accepted = _worldPressed && button == _worldPressButton && CompleteWorldClick();
+            if (accepted || (_worldConsumeFrame == Time.frameCount && button == _worldConsumedButton))
                 Stage.inst.CancelClick(e.inputEvent.touchId);
         }
 
-        // Use the SDK mouse edge as a fallback, not a second dispatch. Some world input
-        // paths don't bubble a FairyGUI click through the Stage listener.
+        // Stage capture is primary; SDK polling covers map paths without a Stage event.
+        // Left clicks only dismiss an existing panel or confirm an explicit retarget aim.
         private void PollWorldInput() {
             if (_worldClickFrame == Time.frameCount) return;
-            bool held = InputService.IsMouseButtonHeld(0);
-            if (held && !_worldPressed) RecordWorldPress();
-            else if (!held && _worldPressed && _worldClickFrame != Time.frameCount) CompleteWorldClick();
+            if (_worldPressed) {
+                if (!InputService.IsMouseButtonHeld(_worldPressButton)) CompleteWorldClick();
+                return;
+            }
+            if (InputService.IsMouseButtonPressed(1) || InputService.IsMouseButtonHeld(1)) RecordWorldPress(1);
+            else if (_worldSession && InputService.IsMouseButtonPressed(0)) RecordWorldPress(0);
         }
 
         private bool CompleteWorldClick() {
             if (!_worldPressed) return false;
-            _worldPressed = false;
+            int button = _worldPressButton;
+            _worldPressed = false; _worldPressButton = -1;
             if (_worldClickFrame == Time.frameCount) return false;
             _worldClickFrame = Time.frameCount;
             Vector2 point = Stage.inst.touchPosition;
-            if (_worldPanel.ContainsPointer) return false;
+            if (_worldPanel.ContainsPointer || _worldPanel.InputCaptured) return false;
             try {
-                // 等待服务器确认期间，先处理外部点击，避免后面的原生目标列表判断清除待处理状态。
+                if ((point - _worldPressPoint).sqrMagnitude > WorldClickThreshold * WorldClickThreshold) {
+                    LogWorldClick("drag_ignored"); return false;
+                }
                 if (_worldWaiting) {
-                    if (GRoot.inst.hasModalWindow || GRoot.inst.modalWaiting || GRoot.inst.hasAnyPopup)
-                        return false;
-                    if ((point - _worldPressPoint).sqrMagnitude > WorldClickThreshold * WorldClickThreshold) {
-                        LogWorldClick("waiting_drag_ignored"); return false;
-                    }
-                    DismissWorldTargetSelection();
-                    LogWorldClick("waiting_click_dismissed");
-                    MarkInputConsume.Consume();
-                    _worldConsumeFrame = Time.frameCount;
-                    return true;
+                    if (!GRoot.inst.hasModalWindow && !GRoot.inst.modalWaiting && !GRoot.inst.hasAnyPopup)
+                        DismissWorldTargetSelection();
+                    // Preserve the original left-click player-info/camera handlers.
+                    return false;
                 }
-                if (_worldAimCard == null && _worldAimSkill == null && Targeting.IsActionListPointer(_native, point)) {
-                    ClearWorldTargetSelection(); return false;
+                bool aiming = _worldAimCard != null || _worldAimSkill != null;
+                if (button == 0 && !aiming) {
+                    if (_worldSession) DismissWorldTargetSelection();
+                    return false;
                 }
-            }
-            catch (Exception ex) { FailWorldTargetSelection(ex); return false; }
-            if (_worldPressBlocked || !WorldInputAvailable() ||
-                (point - _worldPressPoint).sqrMagnitude > WorldClickThreshold * WorldClickThreshold) {
-                LogWorldClick("press_blocked_or_dragged"); return false;
-            }
-            try {
+                if (button == 1 && aiming) {
+                    DismissWorldTargetSelection(); return false;
+                }
+                if (_worldPressBlocked || !WorldInputAvailable()) {
+                    LogWorldClick("press_blocked"); return false;
+                }
                 if (!_native.Refresh() || !CanWorldAct() || IsPointerOnHandUi(point)) {
-                    LogWorldClick("blocked");
-                    ClearWorldTargetSelection(); return false;
+                    LogWorldClick("blocked"); ClearWorldTargetSelection(); return false;
                 }
-                if (_worldAimCard != null || _worldAimSkill != null) {
+                if (aiming) {
                     if (Time.frameCount <= _worldAimFrame) return false;
                     bool handled = FinishWorldRetarget();
-                    if (handled) _worldConsumeFrame = Time.frameCount;
+                    if (handled) { _worldConsumeFrame = Time.frameCount; _worldConsumedButton = button; }
                     return handled;
                 }
-                var hit = _targeting.DetectPanelTarget(_native, TargetKind.Enemy, null, false, allowPlayerRows: false);
+                if (button != 1) return false;
+                var hit = _targeting.DetectPanelTarget(_native, TargetKind.Enemy, null, false, allowPlayerRows: true);
                 if (hit.Id != 0 && WorldTargetAvailable(hit.Id)) {
+                    bool fromRow = Targeting.IsActionListPointer(_native, point, hit.Id);
                     var cards = CollectCharacterTargetCards(hit.Id);
                     bool showSkill = CanUseWorldSkill(hit.Id, out _);
-                    LogWorldClick("actor=" + hit.Id + " cards=" + cards.Count + " skill=" + showSkill);
-                    if (cards.Count == 0 && !showSkill) { ClearWorldTargetSelection(); return false; }
-                    OpenWorldSelection(hit.Id, null, point, cards, showSkill);
-                    MarkInputConsume.Consume();
-                    _worldConsumeFrame = Time.frameCount;
-                    return true;
+                    var group = CollectWorldTargetIds(hit.Id, fromRow, null);
+                    bool anyAction = cards.Count != 0 || showSkill;
+                    // The frontmost actor may have no legal action while another on the same tile does.
+                    if (!anyAction) foreach (long candidate in group) {
+                        if (candidate != hit.Id && (CollectCharacterTargetCards(candidate).Count != 0 || CanUseWorldSkill(candidate, out _))) {
+                            anyAction = true; break;
+                        }
+                    }
+                    LogWorldClick("actor=" + hit.Id + " candidates=" + group.Count + " cards=" + cards.Count + " skill=" + showSkill);
+                    if (!anyAction) { ClearWorldTargetSelection(); return false; }
+                    OpenWorldSelection(hit.Id, null, point, cards, showSkill, fromRow);
+                    MarkInputConsume.Consume(); _worldConsumeFrame = Time.frameCount; _worldConsumedButton = button; return true;
                 }
-                // A hit on an ineligible character must not silently select a land beneath it.
-                if (hit.Id != 0) { ClearWorldTargetSelection(); return false; }
+                // Never silently target a land underneath an ineligible actor or action row.
+                if (hit.Id != 0 || Targeting.IsActionListPointer(_native, point)) { ClearWorldTargetSelection(); return false; }
                 var land = _targeting.DetectPanelLand(_native, -1, false, false, out bool valid);
                 if (land != null && valid) {
                     var cards = CollectLandTargetCards(land);
                     LogWorldClick("land=" + land.Id + " cards=" + cards.Count);
                     if (cards.Count != 0) {
                         OpenWorldSelection(0, land, point, cards, false);
-                        MarkInputConsume.Consume();
-                        _worldConsumeFrame = Time.frameCount;
-                        return true;
+                        MarkInputConsume.Consume(); _worldConsumeFrame = Time.frameCount; _worldConsumedButton = button; return true;
                     }
                 }
                 if (land == null) LogWorldClick("no_target");
@@ -184,10 +196,12 @@ namespace DirectTargetCast.Features {
         }
 
         private void OpenWorldSelection(long id, UnitLand? land, Vector2 point,
-            List<UIHandCard_Button_Card> cards, bool showSkill) {
+            List<UIHandCard_Button_Card> cards, bool showSkill, bool fromActionRow = false) {
             ClearWorldTargetSelection();
             _worldSession = true;
             _worldTargetCharacterId = id;
+            _worldFromActionRow = fromActionRow;
+            _worldGroupLandId = id == 0 || fromActionRow ? null : _native.Logic?.battle.GetPlayerDataById(id)?.CharacterInst?.standLand?.Id;
             _worldTargetLand = land;
             _worldTargetSn = _native.Sn;
             _worldTargetAnchor = ProjectWorldTarget() ?? point;
@@ -201,6 +215,10 @@ namespace DirectTargetCast.Features {
         // the screen edge: the picker freezes at its last position in that case.
         private Vector2? ProjectWorldTarget() {
             if (_worldRetarget) return null;
+            if (_worldFromActionRow && _worldTargetCharacterId != 0) {
+                var row = Targeting.FindActionRow(_native, _worldTargetCharacterId);
+                if (row != null) return Targeting.ScreenPoint(row, row.width, row.height * .5f);
+            }
             var camera = BattleSceneController.inst?.mainCamera;
             if (camera == null) return null;
             Vector3 position;
@@ -272,7 +290,7 @@ namespace DirectTargetCast.Features {
                 UpdateWorldPresentation();
                 return;
             }
-            if (InputService.IsKeyDown(KeyCode.Escape) || InputService.IsMouseButtonPressed(1)) {
+            if (InputService.IsKeyDown(KeyCode.Escape)) {
                 DismissWorldTargetSelection(); return;
             }
             if (!WorldInputAvailable() || _native.Logic?.battle.curPlayerId != _native.Self?.player?.Id ||
@@ -299,7 +317,8 @@ namespace DirectTargetCast.Features {
                 _worldTargetSn = _native.Sn;
                 _worldNextRefresh = 0f;
                 _worldPanel.SetWaiting(false);
-                if (_worldTargetCharacterId != 0 && !WorldTargetAlive(_worldTargetCharacterId))
+                if (_worldTargetCharacterId != 0 && !WorldTargetAvailable(_worldTargetCharacterId) &&
+                    CollectWorldTargetIds(_worldTargetCharacterId, _worldFromActionRow, _worldGroupLandId).Count == 0)
                     SwitchToWorldRetarget();
                 LogWorldClick("next_card_action_ready");
                 return;
@@ -323,14 +342,18 @@ namespace DirectTargetCast.Features {
                 } else if (_worldTargetLand != null) {
                     cards = CollectLandTargetCards(_worldTargetLand); skill = false;
                 } else { ClearWorldTargetSelection(); return; }
-                if (cards.Count == 0 && !skill && !_worldRetarget) {
+                // A grouped picker may legitimately have no action for the selected actor.
+                // Keep its choices visible; never silently select or submit against another actor.
+                bool hasChoices = !_worldRetarget && _worldTargetCharacterId != 0 &&
+                    HasAlternativeWorldTargets();
+                if (cards.Count == 0 && !skill && !_worldRetarget && !hasChoices) {
                     SwitchToWorldRetarget();
                     cards = CollectAnyWorldCards(); skill = CanUseWorldSkill(0, out _);
                 }
-                if (cards.Count == 0 && !skill) { ClearWorldTargetSelection(); return; }
+                if (cards.Count == 0 && !skill && !hasChoices) { ClearWorldTargetSelection(); return; }
                 RefreshWorldPanel(cards, skill);
             }
-            if (_worldTargetCharacterId != 0) _targeting.SetWorldCharacterHover(_native, _worldTargetCharacterId, true);
+            if (_worldTargetCharacterId != 0) _targeting.SetWorldCharacterHover(_native, _worldTargetCharacterId, true, highlightActionRow: true);
             else if (_worldTargetLand != null) _targeting.HighlightLand(_worldTargetLand);
             UpdateWorldPresentation();
         }
@@ -404,13 +427,86 @@ namespace DirectTargetCast.Features {
             return name;
         }
 
+        // Use the game's occupied tile, not screen-space overlap or collider order.
+        // The action row is an explicit single-player selection, independent of the tile.
+        private List<long> CollectWorldTargetIds(long id, bool fromActionRow, int? fallbackLand) {
+            var result = new List<long>();
+            var battle = _native.Logic?.battle;
+            if (battle == null || id == 0) return result;
+            var selected = battle.GetPlayerDataById(id);
+            bool available = WorldTargetAvailable(id);
+            if (fromActionRow) {
+                if (available) result.Add(id);
+                return result;
+            }
+            var animator = selected?.CharacterInst?.characterAnimator;
+            bool visible = available && animator != null && !animator.IsHide();
+            int? landId = visible ? selected?.CharacterInst?.standLand?.Id ?? fallbackLand : fallbackLand;
+            if (landId.HasValue) {
+                foreach (var actor in battle.PlayerDatas) {
+                    if (actor?.player == null || actor.CharacterInst == null ||
+                        (actor.characterType != CharacterType.Hero && actor.characterType != CharacterType.Monster) ||
+                        actor.CharacterInst.standLand?.Id != landId.Value) continue;
+                    var model = actor.CharacterInst.characterAnimator;
+                    if (model == null || model.IsHide()) continue;
+                    if (!result.Contains(actor.player.Id)) result.Add(actor.player.Id);
+                }
+            }
+            if (visible && !result.Contains(id)) result.Add(id);
+            // Keep a valid selected target even if its model is temporarily hidden and a
+            // native card (for example a revival card) still allows it.
+            if (available && !result.Contains(id) &&
+                (CollectCharacterTargetCards(id).Count != 0 || CanUseWorldSkill(id, out _))) result.Add(id);
+            result.Sort();
+            return result;
+        }
+
+        private bool HasAlternativeWorldTargets() {
+            var ids = CollectWorldTargetIds(_worldTargetCharacterId, _worldFromActionRow, _worldGroupLandId);
+            foreach (long id in ids) if (id != _worldTargetCharacterId) return true;
+            return false;
+        }
+
+        private List<WorldTargetOption> BuildWorldTargetOptions() {
+            var options = new List<WorldTargetOption>();
+            if (_worldRetarget || _worldTargetCharacterId == 0) return options;
+            foreach (long id in CollectWorldTargetIds(_worldTargetCharacterId, _worldFromActionRow, _worldGroupLandId)) {
+                var actor = _native.Logic?.battle.GetPlayerDataById(id);
+                if (actor?.player == null) continue;
+                options.Add(new WorldTargetOption(id, WorldCharacterName(id), actor.player.standingPainting?.ProfilePhoto,
+                    actor.characterType == CharacterType.Monster));
+            }
+            return options;
+        }
+
+        private void OnWorldTargetOptionSelected(long id) {
+            try {
+                if (!_worldSession || _worldWaiting || _worldRetarget || id == _worldTargetCharacterId ||
+                    !_native.Refresh() || !CanWorldAct() || _native.Sn != _worldTargetSn ||
+                    !CollectWorldTargetIds(_worldTargetCharacterId, _worldFromActionRow, _worldGroupLandId).Contains(id)) return;
+                ClearWorldRetargetAim(); _targeting.Clear(); _preview.Hide(); _worldHoverPreview.Hide();
+                _worldTargetCharacterId = id;
+                _worldTargetLand = null;
+                _worldNextRefresh = 0f;
+                RefreshWorldPanel(CollectCharacterTargetCards(id), CanUseWorldSkill(id, out _));
+                UpdateWorldPresentation();
+            } catch (Exception ex) { FailWorldTargetSelection(ex); }
+        }
+
         private void RefreshWorldPanel(List<UIHandCard_Button_Card> cards, bool showSkill) {
             string? targetName = _worldRetarget ? null :
                 (_worldTargetCharacterId != 0 ? WorldCharacterName(_worldTargetCharacterId) : LandTargetName(_worldTargetLand!));
+            if (!_worldFromActionRow && _worldTargetCharacterId != 0) {
+                var character = _native.Logic?.battle.GetPlayerDataById(_worldTargetCharacterId)?.CharacterInst;
+                if (character != null && character.characterAnimator != null && !character.characterAnimator.IsHide() && character.standLand != null)
+                    _worldGroupLandId = character.standLand.Id;
+            }
+            var options = BuildWorldTargetOptions();
             if (!_worldPanel.Show(_native, targetName, cards, showSkill, OnWorldTargetCardSelected,
-                UseWorldTargetSkill, DismissWorldTargetSelection, _worldTargetAnchor))
+                UseWorldTargetSkill, DismissWorldTargetSelection, _worldTargetAnchor, options,
+                _worldTargetCharacterId, OnWorldTargetOptionSelected))
                 throw new InvalidOperationException(Lang.Get("error_world_selection_create"));
-            if (_worldTargetCharacterId != 0) _targeting.SetWorldCharacterHover(_native, _worldTargetCharacterId, true);
+            if (_worldTargetCharacterId != 0) _targeting.SetWorldCharacterHover(_native, _worldTargetCharacterId, true, highlightActionRow: true);
             else if (_worldTargetLand != null) _targeting.HighlightLand(_worldTargetLand);
         }
 
@@ -438,6 +534,7 @@ namespace DirectTargetCast.Features {
 
         private void SwitchToWorldRetarget() {
             _worldRetarget = true; _worldTargetCharacterId = 0; _worldTargetLand = null;
+            _worldFromActionRow = false; _worldGroupLandId = null;
             _worldPanel.SetTitle(Lang.Get("target_action_reselect"));
             ClearWorldRetargetAim(); _targeting.Clear(); _preview.Hide(); _worldHoverPreview.Hide();
         }
@@ -520,7 +617,12 @@ namespace DirectTargetCast.Features {
         }
 
         private void BeginWorldWait(long sn, long id, UnitLand? land) {
+            bool newTarget = id != _worldTargetCharacterId || _worldRetarget;
             ClearWorldRetargetAim();
+            if (newTarget) {
+                _worldFromActionRow = false;
+                _worldGroupLandId = id == 0 ? null : _native.Logic?.battle.GetPlayerDataById(id)?.CharacterInst?.standLand?.Id;
+            }
             _worldTargetCharacterId = id; _worldTargetLand = land; _worldRetarget = false;
             _worldTargetSn = sn; _worldWaiting = true; _worldWaitUntil = Time.unscaledTime + WorldWaitTimeout; _worldReadySince = -1f;
             _worldPanel.SetWaiting(true); _targeting.Clear(); _preview.Hide(); _worldHoverPreview.Hide();
@@ -588,6 +690,7 @@ namespace DirectTargetCast.Features {
             bool owned = _worldSession;
             _worldSession = false; _worldWaiting = false; _worldRetarget = false;
             _worldTargetCharacterId = 0; _worldTargetLand = null; _worldTargetSn = 0;
+            _worldFromActionRow = false; _worldGroupLandId = null;
             _worldNextRefresh = 0f; _worldReadySince = -1f; _worldTargetAnchor = Vector2.zero;
             ClearWorldRetargetAim();
             _worldPanel.Hide(); _worldHoverPreview.Hide();

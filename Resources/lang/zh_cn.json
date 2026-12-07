@@ -92,5 +92,7 @@
   "error_native_skill_button_missing": "无法加载原版发动技能按钮",
   "error_native_close_button_missing": "无法加载原版关闭按钮",
   "target_action_skill_aim": "选择技能目标",
-  "config_skip_teammate_effect_result_animation": "跳过队友使用效果牌或建筑牌后的翻牌展示。关闭后会在本机显示队友的原版动画；不影响队友自己的客户端，敌方玩家和反制牌不受影响。"
+  "config_skip_teammate_effect_result_animation": "跳过队友使用效果牌或建筑牌后的翻牌展示。关闭后会在本机显示队友的原版动画；不影响队友自己的客户端，敌方玩家和反制牌不受影响。",
+  "target_action_choose_target": "选择目标",
+  "target_action_no_available": "当前目标没有可用的卡牌或技能"
 }

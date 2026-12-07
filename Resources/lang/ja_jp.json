@@ -92,5 +92,7 @@
   "error_native_skill_button_missing": "標準のスキルボタンを読み込めません",
   "error_native_close_button_missing": "標準の閉じるボタンを読み込めません",
   "target_action_skill_aim": "スキルの対象を選択",
-  "config_skip_teammate_effect_result_animation": "味方が効果カードまたは建築カードを使用した後の反転演出を省略します。無効にすると、このクライアントでは通常の演出を表示します。味方自身のクライアント、敵プレイヤー、反撃カードには影響しません。"
+  "config_skip_teammate_effect_result_animation": "味方が効果カードまたは建築カードを使用した後の反転演出を省略します。無効にすると、このクライアントでは通常の演出を表示します。味方自身のクライアント、敵プレイヤー、反撃カードには影響しません。",
+  "target_action_choose_target": "対象を選択",
+  "target_action_no_available": "この対象に使用できるカードやスキルはありません"
 }

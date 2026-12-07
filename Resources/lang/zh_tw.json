@@ -92,5 +92,7 @@
   "error_native_skill_button_missing": "無法載入原版發動技能按鈕",
   "error_native_close_button_missing": "無法載入原版關閉按鈕",
   "target_action_skill_aim": "選擇技能目標",
-  "config_skip_teammate_effect_result_animation": "跳過隊友使用效果牌或建築牌後的翻牌展示。關閉後會在本機顯示隊友的原版動畫；不影響隊友自己的客戶端，敵方玩家和反制牌不受影響。"
+  "config_skip_teammate_effect_result_animation": "跳過隊友使用效果牌或建築牌後的翻牌展示。關閉後會在本機顯示隊友的原版動畫；不影響隊友自己的客戶端，敵方玩家和反制牌不受影響。",
+  "target_action_choose_target": "選擇目標",
+  "target_action_no_available": "目前目標沒有可用的卡牌或技能"
 }

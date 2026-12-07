@@ -25,6 +25,8 @@ namespace DirectTargetCast.Features {
         private CharacterAnimator? _actor;
         private bool _oldRow, _oldActor, _hoverValid;
         private Color _oldRowColor;
+        private GGraph? _worldRowOutline;
+        private float _worldRowWidth, _worldRowHeight;
         private readonly LandAimVisual _landVisual = new LandAimVisual();
         private readonly int _mask = LayerMask.GetMask("Character", "MapLand");
         private readonly int _landMask = LayerMask.GetMask("MapLand");
@@ -70,10 +72,23 @@ namespace DirectTargetCast.Features {
             return null;
         }
 
-        internal static bool IsActionListPointer(NativeContext native, Vector2 point) {
+        internal static UIBattleInfo_Button_PlayerInfo? FindActionRow(NativeContext native, long id) {
+            var list = native.BattleInfoView?.com_BattlePlayer?.com_Container;
+            if (list == null || id == 0) return null;
+            var rows = new[] { list.com_Player_1, list.com_Player_2, list.com_Player_3, list.com_Player_4 };
+            foreach (var row in rows) {
+                if (row != null && !row.isDisposed && row.onStage && row.visible && row.PlayerData?.player?.Id == id)
+                    return row;
+            }
+            return null;
+        }
+
+        internal static bool IsActionListPointer(NativeContext native, Vector2 point, long targetId = 0) {
             for (GObject? node = GRoot.inst.touchTarget; node != null; node = node.parent)
-                if (node is UIBattleInfo_Button_PlayerInfo) return true;
-            return RowAt(native, point) != null;
+                if (node is UIBattleInfo_Button_PlayerInfo row)
+                    return targetId == 0 || row.PlayerData?.player?.Id == targetId;
+            var hitRow = RowAt(native, point);
+            return hitRow != null && (targetId == 0 || hitRow.PlayerData?.player?.Id == targetId);
         }
 
         internal TargetHit DetectSkillHit(NativeContext native, TargetKind kind, RepeatedField<long> allowed, bool show) {
@@ -180,14 +195,40 @@ namespace DirectTargetCast.Features {
             return new TargetHit(id, valid);
         }
 
-        internal void SetWorldCharacterHover(NativeContext native, long targetId, bool valid) {
+        internal void SetWorldCharacterHover(NativeContext native, long targetId, bool valid, bool highlightActionRow = false) {
             var target = native.Logic?.battle.GetPlayerDataById(targetId);
             var actor = target?.CharacterInst?.characterAnimator;
-            if (target?.player == null || actor == null) {
-                Clear();
-                return;
+            var row = highlightActionRow ? FindActionRow(native, targetId) : null;
+            if (target?.player == null || (actor == null && row == null)) {
+                Clear(); return;
             }
-            SetHover(null, actor, valid);
+            if (actor != null && actor.IsHide()) actor = null;
+            SetHover(row, actor, valid);
+            if (row != null) UpdateWorldRowOutline(row);
+        }
+
+        // The native hover art may cover only part of a skin's row. Add a passive
+        // outline covering the complete row, never intercepting player-info clicks.
+        private void UpdateWorldRowOutline(UIBattleInfo_Button_PlayerInfo row) {
+            try {
+                if (_worldRowOutline == null || _worldRowOutline.isDisposed || !ReferenceEquals(_worldRowOutline.parent, row)) {
+                    ClearWorldRowOutline();
+                    _worldRowOutline = new GGraph { name = "DirectTargetCast.ActionRowOutline", touchable = false };
+                    row.AddChild(_worldRowOutline);
+                    _worldRowWidth = -1f; _worldRowHeight = -1f;
+                }
+                if (_worldRowWidth != row.width || _worldRowHeight != row.height) {
+                    _worldRowWidth = row.width; _worldRowHeight = row.height;
+                    _worldRowOutline.SetXY(0f, 0f);
+                    _worldRowOutline.DrawRect(row.width, row.height, 2, new Color(1f, .83f, .42f, .95f), new Color(1f, .83f, .42f, .07f));
+                }
+            } catch (Exception) { ClearWorldRowOutline(); }
+        }
+
+        private void ClearWorldRowOutline() {
+            var outline = _worldRowOutline;
+            _worldRowOutline = null;
+            try { if (outline != null && !outline.isDisposed) { outline.RemoveFromParent(); outline.Dispose(); } } catch (Exception) { }
         }
 
         internal void SetPreviewMonsterHover(NativeContext native, long targetId, bool valid) {
@@ -392,6 +433,7 @@ namespace DirectTargetCast.Features {
         }
 
         internal void Clear() {
+            ClearWorldRowOutline();
             var row = _row; var actor = _actor;
             bool oldRow = _oldRow, oldActor = _oldActor;
             Color oldRowColor = _oldRowColor;

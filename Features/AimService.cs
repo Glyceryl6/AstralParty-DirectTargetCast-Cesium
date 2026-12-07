@@ -45,7 +45,7 @@ namespace DirectTargetCast.Features {
             if (!_native.Refresh()) {
                 if (KeepWaitingWithoutHand()) {
                     _worldHoverPreview.Hide(); _worldLine.Hide();
-                    if (InputService.IsKeyDown(KeyCode.Escape) || InputService.IsMouseButtonPressed(1)) ClearWorldTargetSelection();
+                    if (InputService.IsKeyDown(KeyCode.Escape) || InputService.IsMouseButtonPressed(1)) DismissWorldTargetSelection();
                     return;
                 }
                 Detach(preserveSkillVisual: true);

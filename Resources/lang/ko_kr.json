@@ -92,5 +92,7 @@
   "error_native_skill_button_missing": "기본 스킬 버튼을 불러올 수 없습니다",
   "error_native_close_button_missing": "기본 닫기 버튼을 불러올 수 없습니다",
   "target_action_skill_aim": "스킬 대상 선택",
-  "config_skip_teammate_effect_result_animation": "팀원이 효과 카드나 건설 카드를 사용한 후의 뒤집기 연출을 건너뜁니다. 끄면 이 클라이언트에서만 기본 연출을 표시합니다. 팀원 본인의 클라이언트, 상대 팀 및 반격 카드는 영향을 받지 않습니다."
+  "config_skip_teammate_effect_result_animation": "팀원이 효과 카드나 건설 카드를 사용한 후의 뒤집기 연출을 건너뜁니다. 끄면 이 클라이언트에서만 기본 연출을 표시합니다. 팀원 본인의 클라이언트, 상대 팀 및 반격 카드는 영향을 받지 않습니다.",
+  "target_action_choose_target": "대상 선택",
+  "target_action_no_available": "이 대상에게 사용할 수 있는 카드나 스킬이 없습니다"
 }
