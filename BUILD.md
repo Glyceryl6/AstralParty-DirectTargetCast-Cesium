@@ -23,7 +23,7 @@
 
 ### Manual regression checks
 
-1. Click a monster model, its nameplate, a teammate and an empty buildable land while the local player's effect-card action is ready. Check both the selection list and native outline. Check a skill-only target as well.
+1. Click a monster model, its nameplate, a teammate and an empty buildable land while the local player's effect-card action is ready. Check both the selection list and native outline. Include target names with nested UBB formatting, image/link tags and literal bracketed text; the title must show readable text without injected formatting. Check a skill-only target as well.
 2. Click a monster without any applicable action; its stock Buff information must remain accessible. Do not open a picker over a modal dialog, during another player's turn, or after dragging the camera.
 3. With multiple uses available, use a duplicate card and check that the count updates after the next action is ready; verify cards that grant an extra use keep the open picker usable. Repeat after dismissing the picker with its close button, Escape, right-click, a map click, and a click on a native player-info row while the request is pending; once the next action is ready, the picker should reopen on a new target click.
 4. Kill the original monster while another valid target remains. Confirm the list changes to retarget mode, then click a card, aim and use it on the new target. Check invalid/out-of-range targets cannot submit. If no further action is permitted, the list closes.

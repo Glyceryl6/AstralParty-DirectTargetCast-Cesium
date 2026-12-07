@@ -405,13 +405,9 @@ namespace DirectTargetCast.Features {
         }
 
         private void RefreshWorldPanel(List<UIHandCard_Button_Card> cards, bool showSkill) {
-            string title;
-            if (_worldRetarget) title = Lang.Get("target_action_reselect");
-            else {
-                string name = _worldTargetCharacterId != 0 ? WorldCharacterName(_worldTargetCharacterId) : LandTargetName(_worldTargetLand!);
-                title = Lang.Format("target_action_list_title", "[color=#FF6060]" + name.Replace('[', '［').Replace(']', '］') + "[/color]");
-            }
-            if (!_worldPanel.Show(_native, title, cards, showSkill, OnWorldTargetCardSelected,
+            string? targetName = _worldRetarget ? null :
+                (_worldTargetCharacterId != 0 ? WorldCharacterName(_worldTargetCharacterId) : LandTargetName(_worldTargetLand!));
+            if (!_worldPanel.Show(_native, targetName, cards, showSkill, OnWorldTargetCardSelected,
                 UseWorldTargetSkill, DismissWorldTargetSelection, _worldTargetAnchor))
                 throw new InvalidOperationException(Lang.Get("error_world_selection_create"));
             if (_worldTargetCharacterId != 0) _targeting.SetWorldCharacterHover(_native, _worldTargetCharacterId, true);

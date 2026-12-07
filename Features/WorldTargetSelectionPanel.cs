@@ -3,7 +3,9 @@ using Core.Mark;
 using CesiumLoader.SDK.Inputs;
 using System;
 using System.Collections.Generic;
+using System.Text;
 using FairyGUI;
+using FairyGUI.Utils;
 using GameLogic;
 using Tools;
 using UI;
@@ -92,7 +94,7 @@ namespace DirectTargetCast.Features {
             }
         }
 
-        internal bool Show(NativeContext native, string title,
+        internal bool Show(NativeContext native, string? targetName,
             IReadOnlyList<UIHandCard_Button_Card> cards, bool showSkill,
             Action<UIHandCard_Button_Card> onCardSelected, Action onSkillSelected, Action onClose, Vector2 screenPoint) {
             if (native == null || native.Logic == null || cards == null || (cards.Count == 0 && !showSkill)) {
@@ -100,6 +102,7 @@ namespace DirectTargetCast.Features {
             }
             if (!EnsureRoot()) return false;
             try {
+                string title = FormatTargetTitle(targetName);
                 var groups = GroupCards(native, cards);
                 string signature = MakeSignature(groups, showSkill);
                 _onCardSelected = onCardSelected;
@@ -422,6 +425,61 @@ namespace DirectTargetCast.Features {
         internal GObject? GetAimOrigin(UIHandCard_Button_Card? card) {
             if (card == null) return _skillButton;
             return card.CardData != null && _aimOrigins.TryGetValue(card.CardData.Guid, out var tile) && !tile.isDisposed ? tile : null;
+        }
+
+        private string FormatTargetTitle(string? targetName) {
+            if (targetName == null) return Lang.Get("target_action_reselect");
+            string name = StripNameUbb(targetName);
+            if (string.IsNullOrWhiteSpace(name)) name = "?";
+            // GRichTextField passes raw text to its HTML parser, unlike GTextField.
+            if (_title is GRichTextField) name = XMLUtils.EncodeString(name);
+            return Lang.Format("target_action_list_title", "[color=#FF6060]" + name + "[/color]");
+        }
+
+        // Keep the visible name, not the formatting instructions. Only the UBB
+        // tags supported by the game's FairyGUI parser are stripped; unknown
+        // bracketed text is preserved as literal text and cannot inject markup.
+        internal static string StripNameUbb(string name) {
+            var result = new StringBuilder(name.Length);
+            for (int i = 0; i < name.Length; i++) {
+                char c = name[i];
+                if (c == '\\' && i + 1 < name.Length && name[i + 1] == '[') {
+                    result.Append('［');
+                    i++;
+                    continue;
+                }
+                if (c == '[') {
+                    int end = name.IndexOf(']', i + 1);
+                    if (end >= 0) {
+                        string token = name.Substring(i + 1, end - i - 1);
+                        bool closing = token.StartsWith("/", StringComparison.Ordinal);
+                        if (closing) token = token.Substring(1);
+                        int equals = token.IndexOf('=');
+                        string tag = (equals < 0 ? token : token.Substring(0, equals)).ToLowerInvariant();
+                        switch (tag) {
+                            case "img":
+                                if (!closing) {
+                                    int imageEnd = name.IndexOf("[/img]", end + 1, StringComparison.OrdinalIgnoreCase);
+                                    if (imageEnd >= 0) end = imageEnd + "[/img]".Length - 1;
+                                }
+                                i = end;
+                                continue;
+                            case "url": case "b": case "i": case "u": case "sup": case "sub":
+                            case "color": case "font": case "size": case "align": case "strike":
+                                i = end;
+                                continue;
+                        }
+                    }
+                }
+                switch (c) {
+                    case '[': result.Append('［'); break;
+                    case ']': result.Append('］'); break;
+                    case '\\': result.Append('＼'); break;
+                    case '\r': case '\n': case '\t': result.Append(' '); break;
+                    default: result.Append(c); break;
+                }
+            }
+            return result.ToString();
         }
 
         internal void SetTitle(string title) {
