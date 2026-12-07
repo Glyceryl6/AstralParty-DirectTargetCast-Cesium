@@ -16,27 +16,31 @@ namespace DirectTargetCast.Features {
         internal readonly long Id;
         internal readonly string Name, Portrait;
         internal readonly bool IsMonster;
-        internal WorldTargetOption(long id, string name, string? portrait, bool isMonster) {
-            Id = id; Name = name; Portrait = portrait ?? string.Empty; IsMonster = isMonster;
+        internal readonly int HP, MaxHP;
+        internal WorldTargetOption(long id, string name, string? portrait, bool isMonster, int hp, int maxHP) {
+            Id = id; Name = name; Portrait = portrait ?? string.Empty; IsMonster = isMonster; HP = hp; MaxHP = maxHP;
         }
     }
 
     /// <summary>World-click card picker using the stock rounded mark-preview component.</summary>
     internal sealed class WorldTargetSelectionPanel : IDisposable {
         private const int Columns = 3;
-        private const float DefaultTileWidth = 126f;
-        private const float DefaultTileHeight = 172f;
+        private const float DefaultTileWidth = 174f;
+        private const float DefaultTileHeight = 230f;
         private const float Padding = 16f;
-        private const float TitleHeight = 58f;
+        private const float TitleHeight = 64f;
         private const float DragHeaderHeight = 64f;
-        private const float ChoiceHeaderHeight = 38f;
-        private const float ChoiceRowHeight = 42f;
+        private const float ChoiceHeaderHeight = 48f;
+        private const float ChoiceRowHeight = 68f;
         private const float ChoicePagerHeight = 30f;
         private const int ChoicesPerPage = 3;
-        private const float PortraitSize = 34f;
+        private const float PortraitSize = 54f;
         private const float Gap = 8f;
         private const float Edge = 12f;
         private const float Margin = 8f;
+        private const float CountHeight = 30f;
+        private const float DirectHeight = 42f;
+        private const float CardPagerHeight = 34f;
 
         private static readonly Color Border = new Color(.91f, .75f, .48f, 1f);
         private static readonly Color TileFill = new Color(.08f, .10f, .15f, .90f);
@@ -64,7 +68,7 @@ namespace DirectTargetCast.Features {
             internal GGraph? CountBackground;
             internal GTextField? CountLabel;
             internal UIHandCard_Button_Card Item = null!;
-            internal int Guid;
+            internal int Guid, Count;
             internal bool Hover;
         }
         private sealed class ResizeHandle {
@@ -103,12 +107,17 @@ namespace DirectTargetCast.Features {
         private GComponent? _previousPage, _nextPage;
         private GTextField? _pageLabel, _emptyLabel;
         private bool _emptyActions;
+        private GTextField? _useCount, _directLabel, _cardPageLabel;
+        private GComponent? _directToggle, _cardPrev, _cardNext;
+        private int _directCount, _cardPage, _cardPageCount = 1;
+        private bool _directExpanded;
+        private bool _hasDirect => _directCount > 0;
 
         private sealed class TargetChoiceRow {
             internal long Id;
             internal GComponent Root = null!;
             internal GGraph Background = null!;
-            internal GTextField Name = null!;
+            internal GTextField Name = null!, Health = null!;
             internal GObject? Portrait;
         }
 
@@ -129,23 +138,37 @@ namespace DirectTargetCast.Features {
         }
 
         internal bool Show(NativeContext native, string? targetName,
-            IReadOnlyList<UIHandCard_Button_Card> cards, bool showSkill,
+            IReadOnlyList<UIHandCard_Button_Card> cards, IReadOnlyList<UIHandCard_Button_Card> directCards, bool showSkill,
             Action<UIHandCard_Button_Card> onCardSelected, Action onSkillSelected, Action onClose, Vector2 screenPoint,
             IReadOnlyList<WorldTargetOption> options, long selectedTarget, Action<long> onTargetSelected) {
-            if (native == null || native.Logic == null || cards == null || (cards.Count == 0 && !showSkill && options.Count == 0)) {
+            if (native == null || native.Logic == null || cards == null || (cards.Count == 0 && directCards.Count == 0 && !showSkill && options.Count == 0)) {
                 Hide(); return false;
             }
             if (!EnsureRoot()) return false;
             try {
                 _onTargetSelected = onTargetSelected;
+                if (_selectedTarget != selectedTarget) { _directExpanded = false; _cardPage = 0; }
                 bool choicesChanged = SetTargetChoices(options, selectedTarget);
-                bool empty = cards.Count == 0 && !showSkill;
+                int previousDirectCount = _directCount, previousPages = _cardPageCount;
+                _directCount = directCards.Count;
+                if (!_hasDirect) _directExpanded = false;
+                var visibleCards = new List<UIHandCard_Button_Card>(cards);
+                if (_directExpanded) foreach (var card in directCards) if (!visibleCards.Contains(card)) visibleCards.Add(card);
+                bool empty = visibleCards.Count == 0 && !showSkill && !_hasDirect;
                 bool emptyChanged = empty != _emptyActions;
                 _emptyActions = empty;
                 if (_emptyLabel != null) { _emptyLabel.text = Lang.Get("target_action_no_available"); _emptyLabel.visible = empty; }
                 string title = options.Count > 0 ? Lang.Get("target_action_choose_target") : FormatTargetTitle(targetName);
-                var groups = GroupCards(native, cards);
+                var allGroups = GroupCards(native, visibleCards);
+                // Limit cards per page, leaving room for full-size target portraits and
+                // the skill button on short screens. Keep card hit targets distinct.
+                int pageSize = _owner!.height < 850f ? Columns : Columns * 2;
+                _cardPageCount = Mathf.Max(1, (allGroups.Count + pageSize - 1) / pageSize);
+                _cardPage = Mathf.Clamp(_cardPage, 0, _cardPageCount - 1);
+                var groups = allGroups.GetRange(_cardPage * pageSize, Mathf.Min(pageSize, allGroups.Count - _cardPage * pageSize));
                 string signature = MakeSignature(groups, showSkill);
+                UpdateCardUseCount(native);
+                UpdateExtraControls();
                 _onCardSelected = onCardSelected;
                 _onSkillSelected = onSkillSelected;
                 _onClose = onClose;
@@ -163,7 +186,7 @@ namespace DirectTargetCast.Features {
                     _titleText = title;
                     _title!.text = "[color=#FFFFFF]" + title + "[/color]";
                 }
-                if (changed || choicesChanged || emptyChanged || !_positioned || _ownerWidth != _owner!.width || _ownerHeight != _owner.height) Layout();
+                if (changed || choicesChanged || emptyChanged || previousDirectCount != _directCount || previousPages != _cardPageCount || !_positioned || _ownerWidth != _owner!.width || _ownerHeight != _owner.height) Layout();
                 if (!_positioned) PlaceInitially(screenPoint);
                 _root!.alpha = 1f;
                 _root.visible = true;
@@ -186,7 +209,7 @@ namespace DirectTargetCast.Features {
             float defaultHeight = chrome + rows * DefaultTileHeight + Mathf.Max(0, rows - 1) * Gap;
             float maxWidth = Mathf.Max(1f, _owner.width - Margin * 2f);
             float maxHeight = Mathf.Max(1f, _owner.height - Margin * 2f);
-            _panelWidth = Mathf.Clamp(_userSized ? _requestedWidth : defaultWidth, Mathf.Min(320f, maxWidth), maxWidth);
+            _panelWidth = Mathf.Clamp(_userSized ? _requestedWidth : defaultWidth, Mathf.Min(440f, maxWidth), maxWidth);
             _panelHeight = Mathf.Clamp(_userSized ? _requestedHeight : defaultHeight, Mathf.Min(MinimumHeight(rows), maxHeight), maxHeight);
             _root.SetScale(1f, 1f);
             _root.SetSize(_panelWidth, _panelHeight);
@@ -200,6 +223,7 @@ namespace DirectTargetCast.Features {
             float closeWidth = _closeButton != null && !_closeButton.isDisposed ? _closeButton.width + 12f : 0f;
             _title.SetSize(Mathf.Max(1f, _panelWidth - Padding * 2f - closeWidth), _targetOptions.Count > 0 ? ChoiceHeaderHeight : TitleHeight);
             LayoutTargetChoices();
+            LayoutExtraControls();
             if (_closeButton != null && !_closeButton.isDisposed)
                 _closeButton.SetXY(_panelWidth - Padding - _closeButton.width, Mathf.Max(0f, ((_targetOptions.Count > 0 ? ChoiceHeaderHeight : TitleHeight) - _closeButton.height) * .5f));
             float tileWidth = Mathf.Max(1f, (_panelWidth - Padding * 2f - (Columns - 1) * Gap) / Columns);
@@ -208,10 +232,10 @@ namespace DirectTargetCast.Features {
                 int col = i % Columns, row = i / Columns;
                 int rowCount = Mathf.Min(Columns, _tiles.Count - row * Columns);
                 float left = (_panelWidth - rowCount * tileWidth - (rowCount - 1) * Gap) * .5f;
-                ResizeTile(_tiles[i], left + col * (tileWidth + Gap), Padding + HeaderHeight + row * (tileHeight + Gap), tileWidth, tileHeight);
+                ResizeTile(_tiles[i], left + col * (tileWidth + Gap), Padding + ActionHeaderHeight + row * (tileHeight + Gap), tileWidth, tileHeight);
             }
             if (_emptyLabel != null) {
-                _emptyLabel.SetXY(Padding, Padding + HeaderHeight);
+                _emptyLabel.SetXY(Padding, Padding + ActionHeaderHeight);
                 _emptyLabel.SetSize(Mathf.Max(1f, _panelWidth - Padding * 2f), 36f);
                 _emptyLabel.visible = _emptyActions;
             }
@@ -230,8 +254,9 @@ namespace DirectTargetCast.Features {
             }
             // Decorative outline must not stop selection if a native mesh API is unavailable.
             try {
-                DrawGlow(_glowOuter, 5f, new Color(1f, .78f, .32f, .16f), 4f);
-                DrawGlow(_glowInner, 1f, new Color(1f, .83f, .42f, .85f), 2f);
+                bool monsterSelected = _targetOptions.Exists(o => o.Id == _selectedTarget && o.IsMonster);
+                DrawGlow(_glowOuter, 5f, new Color(1f, .78f, .32f, monsterSelected ? .42f : .16f), monsterSelected ? 6f : 4f);
+                DrawGlow(_glowInner, 1f, new Color(1f, .83f, .42f, .85f), monsterSelected ? 3f : 2f);
             } catch (Exception) {
                 if (_glowOuter != null) _glowOuter.visible = false;
                 if (_glowInner != null) _glowInner.visible = false;
@@ -244,7 +269,8 @@ namespace DirectTargetCast.Features {
 
         private float HeaderHeight => _targetOptions.Count == 0 ? TitleHeight : ChoiceHeaderHeight +
             Mathf.Min(ChoicesPerPage, _targetOptions.Count) * ChoiceRowHeight + (_targetOptions.Count > ChoicesPerPage ? ChoicePagerHeight : 0f);
-        private float ChromeHeight => Padding * 2f + HeaderHeight + (_emptyActions ? 36f : 0f) +
+        private float ActionHeaderHeight => HeaderHeight + CountHeight + (_hasDirect ? DirectHeight : 0f) + (_cardPageCount > 1 ? CardPagerHeight : 0f);
+        private float ChromeHeight => Padding * 2f + ActionHeaderHeight + (_emptyActions ? 36f : 0f) +
             (_skillComponent != null ? _skillComponent.height + Gap : 0f);
         private float MinimumHeight(int rows) => ChromeHeight + rows * 100f + Mathf.Max(0, rows - 1) * Gap;
 
@@ -265,6 +291,12 @@ namespace DirectTargetCast.Features {
                 _choiceSignature = signature;
                 _targetOptions.Clear();
                 foreach (var option in options) _targetOptions.Add(option);
+            }
+            if (!listChanged) {
+                for (int i = 0; i < options.Count; i++) _targetOptions[i] = options[i];
+                foreach (var row in _choiceRows) foreach (var option in options) if (row.Id == option.Id) {
+                    row.Health.text = option.Id == 0 ? string.Empty : option.HP + "/" + option.MaxHP; break;
+                }
             }
             if (listChanged || selectionChanged) {
                 int previousPage = _choicePage;
@@ -342,8 +374,10 @@ namespace DirectTargetCast.Features {
                 }
                 string name = StripNameUbb(option.Name);
                 if (string.IsNullOrWhiteSpace(name)) name = "?";
-                var label = ChoiceText(name, option.IsMonster ? MonsterNameColor : PlayerNameColor, 19);
+                var label = ChoiceText(name, option.Id == 0 ? new Color(1f, .83f, .42f, 1f) : option.IsMonster ? MonsterNameColor : PlayerNameColor, 23);
                 root.AddChild(label);
+                var health = ChoiceText(option.Id == 0 ? string.Empty : option.HP + "/" + option.MaxHP, Color.white, 19, AlignType.Right);
+                root.AddChild(health);
                 root.tooltips = name;
                 root.onClick.Add((EventCallback0)(() => {
                     if (Visible && !_waiting && !InputCaptured) {
@@ -358,7 +392,7 @@ namespace DirectTargetCast.Features {
                 // created the loader's display object and remain invisible.
                 if (portraitLoader != null)
                     _pendingPortraitLoads.Add(new KeyValuePair<TextureLoader, string>(portraitLoader, option.Portrait));
-                _choiceRows.Add(new TargetChoiceRow { Id = id, Root = root, Background = background, Name = label, Portrait = portrait });
+                _choiceRows.Add(new TargetChoiceRow { Id = id, Root = root, Background = background, Name = label, Health = health, Portrait = portrait });
             }
             if (_root.visible) StartChoicePortraitLoads();
             if (PageCount > 1) {
@@ -384,7 +418,9 @@ namespace DirectTargetCast.Features {
                 row.Portrait?.SetXY(5f, (ChoiceRowHeight - 3f - PortraitSize) * .5f);
                 float labelX = row.Portrait != null ? PortraitSize + 13f : 9f;
                 row.Name.SetXY(labelX, 0f);
-                row.Name.SetSize(Mathf.Max(1f, width - labelX - 8f), ChoiceRowHeight - 3f);
+                row.Name.SetSize(Mathf.Max(1f, width - labelX - 105f), ChoiceRowHeight - 3f);
+                row.Health.SetXY(Mathf.Max(labelX, width - 97f), 0f);
+                row.Health.SetSize(88f, ChoiceRowHeight - 3f);
             }
             if (_pageLabel != null && _previousPage != null && _nextPage != null) {
                 float y = ChoiceHeaderHeight + Mathf.Min(ChoicesPerPage, _targetOptions.Count) * ChoiceRowHeight;
@@ -406,7 +442,7 @@ namespace DirectTargetCast.Features {
                 }
                 // A row may be attached one frame later on some FairyGUI versions. Keep
                 // the URL pending and retry on the next panel refresh instead of dropping it.
-                if (!loader.onStage || loader.image?.cachedTransform == null) continue;
+                if (!loader.onStage) continue;
                 try { loader.url = pending.Value; }
                 catch (Exception) {
                     try { loader.RemoveFromParent(); loader.Dispose(); } catch (Exception) { }
@@ -610,7 +646,7 @@ namespace DirectTargetCast.Features {
             _resizeLastPointer = pointer;
             Vector2 d = pointer - _resizePointer;
             float l = _resizeRect.xMin, r = _resizeRect.xMax, t = _resizeRect.yMin, b = _resizeRect.yMax;
-            float minW = Mathf.Min(320f, _owner.width - Margin * 2f);
+            float minW = Mathf.Min(440f, _owner.width - Margin * 2f);
             float minH = Mathf.Min(MinimumHeight(Mathf.CeilToInt(_tiles.Count / (float)Columns)), _owner.height - Margin * 2f);
             if (_resizeX < 0) l = Mathf.Clamp(l + d.x, Margin, Mathf.Max(Margin, r - minW));
             if (_resizeX > 0) r = Mathf.Clamp(r + d.x, Mathf.Min(_owner.width - Margin, l + minW), _owner.width - Margin);
@@ -724,6 +760,8 @@ namespace DirectTargetCast.Features {
             if (_title == null || _title.isDisposed) return;
             ClearTargetChoices();
             _emptyActions = false;
+            _directCount = 0; _directExpanded = false; _cardPage = 0; _cardPageCount = 1;
+            UpdateExtraControls();
             if (_emptyLabel != null) _emptyLabel.visible = false;
             _titleText = title ?? string.Empty;
             _title.text = "[color=#FFFFFF]" + _titleText + "[/color]";
@@ -739,6 +777,81 @@ namespace DirectTargetCast.Features {
             if (waiting && _title != null) {
                 _title.text = Lang.Get("target_action_waiting");
                 _titleText = string.Empty;
+            }
+        }
+
+        internal void UpdateCardUseCount(NativeContext native) {
+            if (_useCount == null || _useCount.isDisposed || native.Self?.Property == null) return;
+            var p = native.Self.Property;
+            _useCount.text = Lang.Format("target_action_card_count", p.cardUseTimes.Value, p.CardMaxVailUseCount.Value);
+        }
+
+        internal void AcknowledgeUsedCard(int guid) {
+            if (!Visible || !_waiting) return;
+            foreach (var tile in _tiles) {
+                if (tile.Guid != guid || tile.Count <= 0) continue;
+                tile.Count--;
+                if (tile.CountLabel != null) tile.CountLabel.text = "×" + tile.Count;
+                if (tile.Count == 0) { tile.Root.alpha = .35f; tile.Hit.touchable = false; }
+                // Force a rebuild once the game grants another action, even when
+                // the next hand signature happens to match the previous one.
+                _signature = string.Empty;
+                break;
+            }
+        }
+
+        private void BuildExtraControls(GComponent root) {
+            _useCount = ChoiceText(string.Empty, Color.white, 20, AlignType.Center);
+            root.AddChild(_useCount);
+            _directToggle = new GComponent { touchable = true, opaque = true };
+            var background = new GGraph { touchable = false };
+            background.DrawRect(1f, 1f, 1, Border, TileHover);
+            _directToggle.AddChild(background);
+            _directLabel = ChoiceText(string.Empty, Color.white, 20, AlignType.Center);
+            _directToggle.AddChild(_directLabel);
+            _directToggle.onClick.Add((EventCallback0)(() => {
+                if (!Visible || _waiting || InputCaptured || !_hasDirect) return;
+                _directExpanded = !_directExpanded; _cardPage = 0; _signature = string.Empty;
+                UpdateExtraControls(); MarkInputConsume.Consume();
+            }));
+            root.AddChild(_directToggle);
+            _cardPrev = BuildChoicePagerButton("‹", () => { if (_cardPage > 0) { _cardPage--; _signature = string.Empty; } });
+            _cardNext = BuildChoicePagerButton("›", () => { if (_cardPage + 1 < _cardPageCount) { _cardPage++; _signature = string.Empty; } });
+            _cardPageLabel = ChoiceText(string.Empty, Color.white, 18, AlignType.Center);
+            root.AddChild(_cardPageLabel);
+            UpdateExtraControls();
+        }
+
+        private void UpdateExtraControls() {
+            if (_directToggle != null && _directLabel != null) {
+                _directToggle.visible = _hasDirect;
+                _directLabel.text = (_directExpanded ? "▾ " : "▸ ") + Lang.Format("target_action_direct_cards", _directCount);
+            }
+            if (_cardPrev != null && _cardNext != null && _cardPageLabel != null) {
+                _cardPrev.visible = _cardNext.visible = _cardPageLabel.visible = _cardPageCount > 1;
+                _cardPrev.grayed = _cardPage == 0;
+                _cardNext.grayed = _cardPage + 1 >= _cardPageCount;
+                _cardPageLabel.text = (_cardPage + 1) + "/" + _cardPageCount;
+            }
+        }
+
+        private void LayoutExtraControls() {
+            float y = HeaderHeight;
+            float width = Mathf.Max(1f, _panelWidth - Padding * 2f);
+            if (_useCount != null) { _useCount.SetXY(Padding, y); _useCount.SetSize(width, CountHeight); }
+            y += CountHeight;
+            if (_hasDirect && _directToggle != null && _directLabel != null) {
+                _directToggle.SetXY(Padding, y + 2f); _directToggle.SetSize(width, DirectHeight - 6f);
+                if (_directToggle.GetChildAt(0) is GGraph background)
+                    background.DrawRect(width, DirectHeight - 6f, 1, Border, TileHover);
+                _directLabel.SetSize(width, DirectHeight - 6f);
+                y += DirectHeight;
+            }
+            if (_cardPageCount > 1 && _cardPrev != null && _cardNext != null && _cardPageLabel != null) {
+                _cardPrev.SetXY(_panelWidth * .5f - 88f, y + 2f);
+                _cardNext.SetXY(_panelWidth * .5f + 48f, y + 2f);
+                _cardPageLabel.SetXY(_panelWidth * .5f - 43f, y + 2f);
+                _cardPageLabel.SetSize(86f, 26f);
             }
         }
 
@@ -792,6 +905,8 @@ namespace DirectTargetCast.Features {
             _title.autoSize = AutoSizeType.None;
             _title.singleLine = false;
             _title.color = Color.white;
+            var titleFormat = _title.textFormat; titleFormat.size = 24; _title.textFormat = titleFormat;
+            BuildExtraControls(root);
             _emptyLabel = ChoiceText(Lang.Get("target_action_no_available"), Color.white, 17, AlignType.Center);
             _emptyLabel.visible = false;
             root.AddChild(_emptyLabel);
@@ -828,8 +943,8 @@ namespace DirectTargetCast.Features {
             visual.tooltips = string.Empty;
             tile.AddChild(visual);
             var entry = new CardTile { Root = tile, Background = tileBackground, Visual = visual,
-                Item = item, Guid = item.CardData.Guid };
-            if (count > 1) {
+                Item = item, Guid = item.CardData.Guid, Count = count };
+            {
                 var countBack = new GGraph { touchable = false };
                 countBack.DrawRect(42f, 27f, 1, Border, new Color(.10f, .10f, .12f, .94f));
                 tile.AddChild(countBack);
@@ -1049,6 +1164,8 @@ namespace DirectTargetCast.Features {
             _onClose = null;
             ClearTargetChoices();
             _emptyActions = false;
+            _directCount = 0; _directExpanded = false; _cardPage = 0; _cardPageCount = 1;
+            _signature = string.Empty; UpdateExtraControls();
             if (_emptyLabel != null) _emptyLabel.visible = false;
             _waiting = false;
             EndResize(); EndDrag(); _positioned = false; _hasAnchor = false;
@@ -1058,6 +1175,9 @@ namespace DirectTargetCast.Features {
         private void DisposeRoot() {
             ClearTargetChoices();
             _emptyLabel = null; _emptyActions = false;
+            _useCount = null; _directLabel = null; _directToggle = null;
+            _cardPrev = null; _cardNext = null; _cardPageLabel = null;
+            _directCount = 0; _directExpanded = false; _cardPage = 0; _cardPageCount = 1;
             ClearDynamic();
             var root = _root;
             _root = null; _background = null; _buffBackground = null; _glowOuter = null; _glowInner = null;

@@ -57,6 +57,10 @@ namespace DirectTargetCast {
                     Lang.For("zh_cn", "config_skip_teammate_effect_result_animation"),
                     Lang.For("zh_tw", "config_skip_teammate_effect_result_animation"),
                     Lang.For("en_us", "config_skip_teammate_effect_result_animation")));
+                config.SetDefault("target.map_players.enabled", true, ConfigDoc.Of(
+                    Lang.For("zh_cn", "config_map_player_targets"),
+                    Lang.For("zh_tw", "config_map_player_targets"),
+                    Lang.For("en_us", "config_map_player_targets")));
                 config.SetDefault("debug.world_selection", false, ConfigDoc.Of(
                     Lang.For("zh_cn", "config_world_diagnostics"),
                     Lang.For("zh_tw", "config_world_diagnostics"),
@@ -84,7 +88,8 @@ namespace DirectTargetCast {
                 _config.GetBool("skills.enabled", true),
                 _config.GetBool("cards.drag.monster_direct.enabled", true),
                 _config.GetBool("cards.drag.monster_preselect.enabled", true),
-                _config.GetBool("debug.world_selection", false));
+                _config.GetBool("debug.world_selection", false),
+                _config.GetBool("target.map_players.enabled", true));
         }
 
         public override void OnConfigChanged() {

@@ -94,5 +94,8 @@
   "target_action_skill_aim": "スキルの対象を選択",
   "config_skip_teammate_effect_result_animation": "味方が効果カードまたは建築カードを使用した後の反転演出を省略します。無効にすると、このクライアントでは通常の演出を表示します。味方自身のクライアント、敵プレイヤー、反撃カードには影響しません。",
   "target_action_choose_target": "対象を選択",
-  "target_action_no_available": "この対象に使用できるカードやスキルはありません"
+  "target_action_no_available": "この対象に使用できるカードやスキルはありません",
+  "config_map_player_targets": "マップの対象一覧にプレイヤーを含めます。無効にするとモンスターとマスのみを選択でき、行動順リストからは自分を含むプレイヤーを選択できます。",
+  "target_action_card_count": "カード使用回数：{0}/{1}",
+  "target_action_direct_cards": "直接使用するカード（{0}）"
 }

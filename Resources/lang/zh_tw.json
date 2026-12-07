@@ -94,5 +94,8 @@
   "target_action_skill_aim": "選擇技能目標",
   "config_skip_teammate_effect_result_animation": "跳過隊友使用效果牌或建築牌後的翻牌展示。關閉後會在本機顯示隊友的原版動畫；不影響隊友自己的客戶端，敵方玩家和反制牌不受影響。",
   "target_action_choose_target": "選擇目標",
-  "target_action_no_available": "目前目標沒有可用的卡牌或技能"
+  "target_action_no_available": "目前目標沒有可用的卡牌或技能",
+  "config_map_player_targets": "地圖目標清單包含玩家。關閉後，右鍵地圖只選怪物或地塊；仍可透過行動欄選擇玩家（包括自己）。",
+  "target_action_card_count": "出牌次數：{0}/{1}",
+  "target_action_direct_cards": "直接使用的卡牌（{0}）"
 }
