@@ -56,7 +56,7 @@
   "log_skill_badge_unavailable": "Skill badge unavailable; skill targeting still works: ",
   "log_skill_cast_paused": "Skill targeting paused; use manually: ",
   "log_target_preview_unavailable": "Native target tooltip unavailable; casting still works: ",
-  "mod_description": "Click a monster, teammate or tile on the map to choose an available effect or building card; eligible skills can also be used directly.",
+  "mod_description": "Click monsters, teammates or tiles to choose cards or activate skills directly. You can also skip the flip animation for effect and building cards.",
   "mod_display_name": "Direct Target Casting",
   "panel_aim": "Aim at target",
   "panel_confirm": "Confirm use",
