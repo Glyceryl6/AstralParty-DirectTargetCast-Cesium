@@ -1,4 +1,5 @@
 using System;
+using System.Reflection;
 using Core.Net;
 using CesiumLoader.SDK.Logging;
 using Cysharp.Threading.Tasks;
@@ -6,6 +7,7 @@ using GameLogic;
 using Google.Protobuf.Collections;
 using party.protocol;
 using Tools;
+using UI;
 
 namespace DirectTargetCast.Features {
     /// <summary>
@@ -194,6 +196,7 @@ namespace DirectTargetCast.Features {
         }
 
         private sealed class SkippedCardCallback : Card {
+            private static readonly FieldInfo? UsingCardConfig = typeof(CardWindow).GetField("_UsingCardConfig", BindingFlags.Instance | BindingFlags.NonPublic);
             private readonly bool _restoreWalkDirections;
 
             internal SkippedCardCallback(Card source) {
@@ -216,7 +219,29 @@ namespace DirectTargetCast.Features {
                         SdkLog.Warn("DirectTargetCast", "恢复卡牌移动状态失败：" + ex.Message);
                     }
                 }
+                CloseMatchingLocalCardWindow(PlayerId);
                 return UniTask.CompletedTask;
+            }
+
+            // RefreshResult normally hides the window. If the stock confirmation UI
+            // was opened before a successful local request, skipping RefreshResult must
+            // still perform that cleanup. Never cancel a card or close a remote player's
+            // window, a reverse result, a skill selection, or an unrelated dialog.
+            private void CloseMatchingLocalCardWindow(long playerId) {
+                try {
+                    if (!SimpleSingletonProvider<GameLogicManager>.hasInstance || !UIManager.hasInstance ||
+                        SimpleSingletonProvider<GameLogicManager>.inst.account?.GetPlayerID() != playerId) return;
+                    var window = UIManager.inst.cardWindow;
+                    if (window == null || !window.isShowing || !(window.contentPane is UICardWindow view) ||
+                        !(UsingCardConfig?.GetValue(window) is CardInfoConfigure active) || active.Id != cardId) return;
+                    int page = view.showContent.selectedIndex;
+                    if (config.CardType == CardType.Build) {
+                        if (page != 0 && !(page == 1 && view.com_UseCard.type.selectedIndex == 4)) return;
+                    } else if (page != 0) return;
+                    window.OnCloseWin();
+                } catch (Exception ex) {
+                    SdkLog.Warn("DirectTargetCast", "关闭已使用卡牌的原版窗口失败：" + ex.Message);
+                }
             }
         }
     }
