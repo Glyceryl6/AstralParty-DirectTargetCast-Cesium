@@ -4,69 +4,24 @@
 **Author:** Glyceryl6
 **CesiumLoader SDK:** 4.1.14
 
-DirectTargetCast lets you click a monster, teammate or tile on the map, then choose an available effect or building card from a compact target-selection panel. If the current skill can affect the selected character, the panel also shows a **Use Skill** button.
-
-## Features
-
-### Click a character to choose a card
-
-- Left-click a monster or teammate during your own card action phase.
-- If your hand contains a valid effect card or your active skill can target that character, a selection panel appears.
-- The panel shows scaled full-card previews, including artwork, name, cost, and description.
-- Click a card to use it on the selected character directly. You do not need to drag the hand card or open the native target-selection window.
-- If the current active skill can also target the character, a **Use Skill** button appears below the cards.
-- Clicking another valid target switches the target. Clicking an empty area with no valid target closes the panel.
-
-### Resize and follow the target
-
-- The picker uses the native rounded monster-Buff background. Its close control and **Use Skill** button are cloned from native game buttons instead of being drawn by the mod.
-- Drag the title bar to move the window; drag any edge or corner to resize it. The mod captures pointer input during both operations so the map does not pan at the same time. Full card previews scale proportionally while the title, count badges and tooltip text keep their font sizes. The chosen size is retained for the current mod session.
-- Hover a card to see the same native-style cast prompt used by aim mode, including the card name and, where applicable, estimated damage or healing. In retarget mode only the card name is shown until a new target is selected.
-- A highlighted border and an independently mounted native mark line connect the picker to the highlighted map target, even while the original expression window is hidden.
-- The picker follows the target when the camera moves or zooms. When the target is outside the view, the window stays in its last position and the connection line is hidden until the target returns.
-- Normal clicks on the left teammate information list open the native player details, not the picker. Active card/skill aiming can still select a legal teammate there.
-
-### Click a tile to choose a card
-
-- Left-click a tile on the map.
-- If an effect or building card can be used on that tile, the corresponding card list appears.
-- Click a card to use it. Building cards still check whether the tile allows construction and whether it is already occupied.
-- Clicking another tile switches the list; clicking empty space closes it.
-
-### Target and action checks
-
-- The panel appears only when it is your turn, the native game allows card actions, and at least one card or skill is valid for the selected target.
-- No panel is shown when neither an applicable card nor a valid skill is available.
-- Character lists contain only cards whose native target list includes that character.
-- Tile lists contain only effect/building cards valid for that tile, including range and building-slot checks.
-- The skill button appears only when the current skill is ready and its native target list includes the selected character.
-- Card and skill use still go through the game's native requests, cost checks, action sequence numbers, and server confirmation.
-
-### Existing features retained
-
-- Native hand-card dragging and the native monster pre-selection list.
-- Click-a-hand-card-to-aim behavior.
-- Aiming through the original **Use Skill** button and the game's native skill shortcut.
-- Building previews, target highlights, native mark line, colored target prompt, and five languages.
-
-The extra skill shortcut and the previous quick-card panel have been removed. Their source files are preserved under `Disabled/` and excluded from compilation.
+Right-click a monster, player, tile, or a player in the turn-order list to see available cards and skills. You can also skip the effect/building card flip animation for yourself and your teammates.
 
 ## How to use
 
-1. Install and enable DirectTargetCast.
-2. Enter a supported PvE or campaign battle.
-3. During your own action phase, left-click a monster, teammate or tile on the map.
-4. Click an available card in the popup. If **Use Skill** is shown, you can use it directly.
-5. Click another target to switch the list, or click an empty area to close it.
+1. In a supported PvE or campaign battle, **right-click** a monster, player or tile during your card action phase.
+2. Right-click a player in the left turn-order list to select them directly. Their entire row is highlighted. Left-clicking still opens native player information or switches the camera.
+3. When multiple characters occupy a tile, their portraits and names appear at the top of the panel. Player names are blue, monster names are orange-red, and a highlighted border marks the selected target. Use the page arrows when there are more targets.
+4. **Left-click** a target in the list to update the available cards and skills. A target with no available actions shows a message; you can still select another target.
+5. Left-click a card or **Use Skill** to use it. Right-click another target or turn-order row to switch; click blank space, ×, or press Escape to close.
 
-## Continuing an action
+## Other features
 
-- After a card request, the list stays visible in a disabled waiting state until the game confirms the action and publishes the next usable action. After a skill request, the picker closes immediately because the native skill request consumes the current card-action sequence.
-- When the game confirms another card action, the old target window closes. Click a target again to open a fresh list based on the updated hand and available uses.
-- Click a card or skill in retarget mode, then aim the native line and click the new valid target. The mod never chooses a target or uses the remaining cards on its own.
-- Identical cards share a thumbnail with a count at its lower left. Temporary, purified, differently priced or differently described cards are not merged. A click uses one copy.
-- Close with the × button, Escape, right click, or a click on blank space. The list closes when the turn changes, no legal actions remain, or confirmation times out.
-- Monster map nameplates can also be clicked. The left player action list keeps its native information click; it remains selectable while aiming a card or skill. A skill-only list is allowed if the native skill is ready for that target.
+- Scaled full card previews show art, cost, description and counts for identical cards.
+- Drag the window's top area to move it, or its edges and corners to resize it. The window follows its map target or stays anchored to the turn-order row.
+- Hover a card to see the native-style cast prompt and estimated damage or healing when applicable.
+- Native hand-card dragging, click-to-aim and the skill shortcut remain available. In retarget aim mode, left-click confirms the target and right-click cancels aiming.
+- After a card is used, the panel waits for the game's confirmation. It refreshes if another card action is allowed; if dismissed, it can be reopened once that action is ready. Using a skill closes the panel.
+- Independently skip effect/building card flip animations for yourself or teammates. Counter cards are unaffected.
 
 ## Configuration
 
@@ -84,14 +39,14 @@ AstralParty_ModLoader/mods/DirectTargetCast/config.json
 | `cards.drag.monster_preselect.enabled` | `true` | Show the native monster pre-selection list while dragging monster-target cards |
 | `cards.skip_effect_result_animation` | `true` | Skip the result-card flip when you use an effect or building card; counter cards are unaffected |
 | `cards.skip_teammate_effect_result_animation` | `true` | Skip the result-card flip when a teammate uses an effect or building card. When disabled, the native animation is shown on this client only; teammates’ own clients, opponents, and counter cards are unaffected |
-| `debug.world_selection` | `false` | Log world target clicks and action state for troubleshooting |
+| `debug.world_selection` | `false` | Log right-click target selection for troubleshooting |
 
 The additional skill shortcut and the old quick-card panel are no longer available.
 
 ## Compatibility
 
-- The target panel is shown only when the native game allows the local player to perform card actions.
-- Card availability, native target lists, distance, and tile/building state are checked again before a request is sent.
+- The panel opens during your own card action phase when an applicable card or skill is available.
+- Card, skill, distance and building rules remain those of the original game.
 - Existing restrictions for PvP, spectators, replays, and unsupported map modes remain unchanged.
 - The mod does not bypass server validation or modify card/skill effects.
 
