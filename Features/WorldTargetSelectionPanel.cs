@@ -96,6 +96,7 @@ namespace DirectTargetCast.Features {
         private Action<long>? _onTargetSelected;
         private readonly List<WorldTargetOption> _targetOptions = new List<WorldTargetOption>();
         private readonly List<TargetChoiceRow> _choiceRows = new List<TargetChoiceRow>();
+        private readonly List<KeyValuePair<TextureLoader, string>> _pendingPortraitLoads = new List<KeyValuePair<TextureLoader, string>>();
         private string _choiceSignature = string.Empty;
         private int _choicePage;
         private long _selectedTarget;
@@ -167,6 +168,7 @@ namespace DirectTargetCast.Features {
                 _root!.alpha = 1f;
                 _root.visible = true;
                 _root.sortingOrder = 32760;
+                StartChoicePortraitLoads();
                 return true;
             } catch {
                 Hide();
@@ -323,17 +325,19 @@ namespace DirectTargetCast.Features {
                 // Use the same external-texture loader as the game's action HUD. The
                 // config's ProfilePhoto points to the currently selected character skin.
                 GObject? portrait = null;
+                TextureLoader? portraitLoader = null;
                 if (!string.IsNullOrWhiteSpace(option.Portrait)) {
-                    TextureLoader? loader = null;
                     try {
-                        loader = new TextureLoader { touchable = false, fill = FillType.Scale,
+                        portraitLoader = new TextureLoader { touchable = false, fill = FillType.Scale,
                             align = AlignType.Center, verticalAlign = VertAlignType.Middle, autoSize = false, showErrorSign = false };
-                        loader.SetSize(PortraitSize, PortraitSize);
-                        root.AddChild(loader); loader.url = option.Portrait;
-                        portrait = loader;
+                        portraitLoader.SetSize(PortraitSize, PortraitSize);
+                        root.AddChild(portraitLoader);
+                        portrait = portraitLoader;
                     } catch (Exception) {
                         // Missing portrait must not disable the target picker.
-                        try { if (loader != null && !loader.isDisposed) { loader.RemoveFromParent(); loader.Dispose(); } } catch (Exception) { }
+                        try { if (portraitLoader != null && !portraitLoader.isDisposed) { portraitLoader.RemoveFromParent(); portraitLoader.Dispose(); } } catch (Exception) { }
+                        portraitLoader = null;
+                        portrait = null;
                     }
                 }
                 string name = StripNameUbb(option.Name);
@@ -348,8 +352,15 @@ namespace DirectTargetCast.Features {
                     }
                 }));
                 _root.AddChild(root);
+                // TextureLoader's game-specific callback checks image.cachedTransform.
+                // Start the asynchronous Addressables load only after the row is on stage;
+                // cached ProfilePhoto textures may otherwise complete before FairyGUI has
+                // created the loader's display object and remain invisible.
+                if (portraitLoader != null)
+                    _pendingPortraitLoads.Add(new KeyValuePair<TextureLoader, string>(portraitLoader, option.Portrait));
                 _choiceRows.Add(new TargetChoiceRow { Id = id, Root = root, Background = background, Name = label, Portrait = portrait });
             }
+            if (_root.visible) StartChoicePortraitLoads();
             if (PageCount > 1) {
                 _previousPage = BuildChoicePagerButton("‹", () => MoveChoicePage(-1));
                 _nextPage = BuildChoicePagerButton("›", () => MoveChoicePage(1));
@@ -384,7 +395,29 @@ namespace DirectTargetCast.Features {
             }
         }
 
+        private void StartChoicePortraitLoads() {
+            if (_root == null || _root.isDisposed || !_root.onStage || !_root.visible || _pendingPortraitLoads.Count == 0) return;
+            for (int i = _pendingPortraitLoads.Count - 1; i >= 0; i--) {
+                var pending = _pendingPortraitLoads[i];
+                var loader = pending.Key;
+                if (loader == null || loader.isDisposed || string.IsNullOrWhiteSpace(pending.Value)) {
+                    _pendingPortraitLoads.RemoveAt(i);
+                    continue;
+                }
+                // A row may be attached one frame later on some FairyGUI versions. Keep
+                // the URL pending and retry on the next panel refresh instead of dropping it.
+                if (!loader.onStage || loader.image?.cachedTransform == null) continue;
+                try { loader.url = pending.Value; }
+                catch (Exception) {
+                    try { loader.RemoveFromParent(); loader.Dispose(); } catch (Exception) { }
+                    foreach (var row in _choiceRows) if (ReferenceEquals(row.Portrait, loader)) row.Portrait = null;
+                }
+                _pendingPortraitLoads.RemoveAt(i);
+            }
+        }
+
         private void DisposeChoiceWidgets() {
+            _pendingPortraitLoads.Clear();
             foreach (var row in _choiceRows) DisposeChoiceWidget(row.Root);
             _choiceRows.Clear();
             DisposeChoiceWidget(_previousPage); DisposeChoiceWidget(_nextPage); DisposeChoiceWidget(_pageLabel);
