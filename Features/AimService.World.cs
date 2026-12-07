@@ -30,8 +30,16 @@ namespace DirectTargetCast.Features {
         private int _worldAimGuid;
         private Skill? _worldAimSkill;
 
+        // Card submissions are guarded by the attempted sequence number. Skill readiness is
+        // evaluated separately because a card can reduce activeSkillCD without granting a
+        // second card submission for the same sequence.
         private bool CanWorldAct() => _native.CanAct(_attempted, allowCardPreview: true) &&
             _native.Logic?.battle.curPlayerId == _native.Self?.player?.Id;
+
+        private bool CanWorldSkillAct() => _native.CanReleaseSkill() &&
+            _native.Logic?.battle.curPlayerId == _native.Self?.player?.Id;
+
+        private bool CanWorldInputAct() => CanWorldAct() || CanUseWorldSkill(0L, out _);
 
         private bool WorldInputAvailable() => !_disposed && ((_cardsEnabled && !_cardFault) || (_skillsEnabled && !_skillFault)) &&
             _dragCard == null && _handAimCard == null && _aimSkill == null && GObject.draggingObject == null;
@@ -100,10 +108,26 @@ namespace DirectTargetCast.Features {
                     LogWorldClick("drag_ignored"); return false;
                 }
                 if (_worldWaiting) {
-                    if (!GRoot.inst.hasModalWindow && !GRoot.inst.modalWaiting && !GRoot.inst.hasAnyPopup)
-                        DismissWorldTargetSelection();
-                    // Preserve the original left-click player-info/camera handlers.
-                    return false;
+                    // A card may finish by reducing the active skill cooldown instead of
+                    // granting another card. If the game has already published a valid
+                    // CARD action and the skill is now usable, allow this right-click to
+                    // reopen the picker without clearing the card duplicate guard.
+                    bool refreshed = _native.Refresh();
+                    bool skillReady = refreshed && CanUseWorldSkill(0L, out _);
+                    bool cardReady = refreshed && _native.Sn != _worldTargetSn && CanWorldAct();
+                    if (skillReady || cardReady) {
+                        _worldWaiting = false;
+                        _worldTargetSn = _native.Sn;
+                        _worldReadySince = -1f;
+                        _worldWaitUntil = 0f;
+                        _worldNextRefresh = 0f;
+                        _worldPanel.SetWaiting(false);
+                    } else {
+                        if (!GRoot.inst.hasModalWindow && !GRoot.inst.modalWaiting && !GRoot.inst.hasAnyPopup)
+                            DismissWorldTargetSelection();
+                        // Preserve the original left-click player-info/camera handlers.
+                        return false;
+                    }
                 }
                 bool aiming = _worldAimCard != null || _worldAimSkill != null;
                 if (button == 0 && !aiming) {
@@ -116,7 +140,7 @@ namespace DirectTargetCast.Features {
                 if (_worldPressBlocked || !WorldInputAvailable()) {
                     LogWorldClick("press_blocked"); return false;
                 }
-                if (!_native.Refresh() || !CanWorldAct() || IsPointerOnHandUi(point)) {
+                if (!_native.Refresh() || !CanWorldInputAct() || IsPointerOnHandUi(point)) {
                     LogWorldClick("blocked"); ClearWorldTargetSelection(); return false;
                 }
                 if (aiming) {
@@ -298,17 +322,20 @@ namespace DirectTargetCast.Features {
             if (_worldWaiting) {
                 UpdateWorldPresentation();
                 // Never predict extra card-use counts or clear finished sequence numbers.
-                // Native DealUseEffectCard publishes a new CardSN and UsableCards after effects.
+                // Resume when the game publishes another card action or a cooldown-reduced
+                // skill becomes usable under the current native CARD action.
                 if (Time.unscaledTime >= _worldWaitUntil || _native.Logic?.action.playerAction == PlayerActionEnum.MOVE) {
                     LogWorldClick("wait_ended"); ClearWorldTargetSelection(); return;
                 }
-                if (_native.Sn == _worldTargetSn || !CanWorldAct()) { _worldReadySince = -1f; return; }
+                bool cardReady = _native.Sn != _worldTargetSn && CanWorldAct();
+                bool skillReady = CanUseWorldSkill(0L, out _);
+                if (!cardReady && !skillReady) { _worldReadySince = -1f; return; }
                 // Give the stock hand renderer and property updates a short stable frame window.
                 if (_worldReadySince < 0f) { _worldReadySince = Time.unscaledTime; return; }
                 if (Time.unscaledTime - _worldReadySince < .20f) return;
                 if (!_worldPanel.Visible) {
                     // 用户在等待期间关闭了窗口：保留请求状态直到新权限确认，再允许重新点选目标。
-                    LogWorldClick("next_card_action_ready_after_dismiss");
+                    LogWorldClick("next_action_ready_after_dismiss");
                     ClearWorldTargetSelection();
                     return;
                 }
@@ -320,10 +347,10 @@ namespace DirectTargetCast.Features {
                 if (_worldTargetCharacterId != 0 && !WorldTargetAvailable(_worldTargetCharacterId) &&
                     CollectWorldTargetIds(_worldTargetCharacterId, _worldFromActionRow, _worldGroupLandId).Count == 0)
                     SwitchToWorldRetarget();
-                LogWorldClick("next_card_action_ready");
+                LogWorldClick("next_action_ready");
                 return;
             }
-            if (!CanWorldAct() || _native.Sn != _worldTargetSn) { ClearWorldTargetSelection(); return; }
+            if (!CanWorldInputAct() || _native.Sn != _worldTargetSn) { ClearWorldTargetSelection(); return; }
             if (_worldAimCard != null || _worldAimSkill != null) {
                 _worldHoverPreview.Hide();
                 _worldPanel.FollowTarget(null);
@@ -360,7 +387,7 @@ namespace DirectTargetCast.Features {
 
         private List<UIHandCard_Button_Card> CollectCharacterTargetCards(long id) {
             var result = new List<UIHandCard_Button_Card>();
-            if (!_cardsEnabled || _cardFault || !WorldTargetAvailable(id) || _native.Cards == null) return result;
+            if (!CanWorldAct() || !_cardsEnabled || _cardFault || !WorldTargetAvailable(id) || _native.Cards == null) return result;
             foreach (var item in _native.Cards) {
                 if (!GetCard(item, out var action, out _) || action == null || !action.VailStatus()) continue;
                 var allowed = _native.CardTargets(action);
@@ -371,7 +398,7 @@ namespace DirectTargetCast.Features {
 
         private List<UIHandCard_Button_Card> CollectLandTargetCards(UnitLand land) {
             var result = new List<UIHandCard_Button_Card>();
-            if (!_cardsEnabled || _cardFault || land == null || _native.Cards == null) return result;
+            if (!CanWorldAct() || !_cardsEnabled || _cardFault || land == null || _native.Cards == null) return result;
             foreach (var item in _native.Cards) {
                 if (GetLandCard(item, out var action, out bool building, out int range) && action != null &&
                     action.VailStatus() && IsLandInRange(land, range) && (!building || TryGetBuildingIds(land, out _))) result.Add(item);
@@ -381,7 +408,7 @@ namespace DirectTargetCast.Features {
 
         private List<UIHandCard_Button_Card> CollectAnyWorldCards() {
             var result = new List<UIHandCard_Button_Card>();
-            if (!_cardsEnabled || _cardFault || _native.Cards == null) return result;
+            if (!CanWorldAct() || !_cardsEnabled || _cardFault || _native.Cards == null) return result;
             foreach (var item in _native.Cards) {
                 if (GetCard(item, out var action, out _) && action != null && action.VailStatus()) {
                     var allowed = _native.CardTargets(action);
@@ -482,7 +509,7 @@ namespace DirectTargetCast.Features {
         private void OnWorldTargetOptionSelected(long id) {
             try {
                 if (!_worldSession || _worldWaiting || _worldRetarget || id == _worldTargetCharacterId ||
-                    !_native.Refresh() || !CanWorldAct() || _native.Sn != _worldTargetSn ||
+                    !_native.Refresh() || !CanWorldInputAct() || _native.Sn != _worldTargetSn ||
                     !CollectWorldTargetIds(_worldTargetCharacterId, _worldFromActionRow, _worldGroupLandId).Contains(id)) return;
                 ClearWorldRetargetAim(); _targeting.Clear(); _preview.Hide(); _worldHoverPreview.Hide();
                 _worldTargetCharacterId = id;

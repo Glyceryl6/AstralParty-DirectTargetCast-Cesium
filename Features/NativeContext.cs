@@ -93,6 +93,19 @@ namespace DirectTargetCast.Features {
                 UIManager.inst.cardWindow.isShowing || UIManager.inst.battleSelectMonster.isShowing) return false;
             return Room.IsCampaign() || OperationTimer.GetOperateTimer(Sn) != null;
         }
+        // The stock skill button checks the active CARD sequence and SkillUsable state.
+        // Do not apply the card duplicate guard or hand-container touchable flag here:
+        // they can remain stale after a cooldown reduction. Keep the operation timer as
+        // an expiry guard so a timed-out action cannot be used from the picker.
+        internal bool CanReleaseSkill() {
+            if (View == null || Logic?.action == null || Self?.Property == null || Room == null ||
+                Self.Property.HP.Value <= 0 || Logic.action.playerAction != PlayerActionEnum.CARD || Sn == 0L ||
+                MarkInputConsume.IsConsumed() || BattleSceneController.inst == null || BattleSceneController.inst.MarkManager == null ||
+                BattleSceneController.inst.MarkManager.IsActive || FairyGUI.GRoot.inst.hasModalWindow || FairyGUI.GRoot.inst.modalWaiting ||
+                (GRoot.inst.hasAnyPopup && !OnlyCardPreviewPopup()) ||
+                UIManager.inst.cardWindow.isShowing || UIManager.inst.battleSelectMonster.isShowing) return false;
+            return Room.IsCampaign() || OperationTimer.GetOperateTimer(Sn) != null;
+        }
         // CardScope(true) opens battlePreMonster as a popup even before a drag begins.
         // Ignore ONLY that read-only preview, not other dialogs or popups.
         private bool OnlyCardPreviewPopup() {

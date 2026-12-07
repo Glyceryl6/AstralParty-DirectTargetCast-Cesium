@@ -491,10 +491,22 @@ namespace DirectTargetCast.Features {
             } finally { if (!keepAim) ClearSkillAim(); }
         }
 
+        // World selection follows the stock skill action gate and live skill rules, not
+        // the native button's cached grayed/touchable state. Some card effects update
+        // activeSkillCD after the last DealUseEffectCard UI refresh, so the button can lag.
+        private bool SkillReadyForWorld(Skill skill) {
+            var button = _native.View?.com_Skill?.btn_Skill;
+            var self = _native.Self;
+            return CanWorldSkillAct() && _dragCard == null && _handAimCard == null && _aimSkill == null &&
+                GObject.draggingObject == null && button != null && !button.isDisposed && button.visible && button.onStage &&
+                self != null && self.player != null && self.CharacterInst != null && self.CharacterInst.activeSkillVail &&
+                skill.SkillUsable(self.player.Id);
+        }
+
         private bool CanUseWorldSkill(long targetId, out Skill? skill) {
             skill = null;
             if (!_skillsEnabled || _skillFault || !GetSkill(out skill, out var rule) ||
-                skill == null || rule == null || !SkillReady(skill, true)) return false;
+                skill == null || rule == null || !SkillReadyForWorld(skill)) return false;
             var allowed = _native.SkillTargets(skill);
             if (allowed == null) return false;
             if (targetId != 0) return WorldTargetAvailable(targetId) && allowed.Contains(targetId);
@@ -504,7 +516,7 @@ namespace DirectTargetCast.Features {
 
         private void UseWorldTargetSkill() {
             try {
-                if (!_worldSession || _worldWaiting || !_native.Refresh() || !CanWorldAct() ||
+                if (!_worldSession || _worldWaiting || !_native.Refresh() ||
                     _native.Sn != _worldTargetSn || !CanUseWorldSkill(_worldTargetCharacterId, out var skill) || skill == null) return;
                 if (_worldTargetCharacterId == 0) {
                     StartWorldRetarget(null, skill);
@@ -515,7 +527,7 @@ namespace DirectTargetCast.Features {
         }
 
         private void SendWorldSkill(Skill skill, long targetId) {
-            if (!CanWorldAct() || !CanUseWorldSkill(targetId, out var current) || !ReferenceEquals(skill, current)) return;
+            if (!CanUseWorldSkill(targetId, out var current) || !ReferenceEquals(skill, current)) return;
             long sn = _native.Sn;
             bool locked = false, sendStarted = false;
             try {

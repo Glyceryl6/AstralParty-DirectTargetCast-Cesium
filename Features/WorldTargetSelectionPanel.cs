@@ -157,7 +157,7 @@ namespace DirectTargetCast.Features {
                     if (showSkill) BuildSkillButton(native);
                     _signature = signature;
                 }
-                if (showSkill) SyncSkillButton(native);
+                if (showSkill) SyncSkillButton(native, showSkill);
                 if (_titleText != title) {
                     _titleText = title;
                     _title!.text = "[color=#FFFFFF]" + title + "[/color]";
@@ -849,19 +849,20 @@ namespace DirectTargetCast.Features {
                 throw new InvalidOperationException(Lang.Get("error_native_skill_button_missing"));
 
             // Clone the complete native HandCard_Com_Skill component, not just the
-            // button resource. This preserves the original button's package gears,
-            // cooldown overlay, label and pressed/disabled transitions.
+            // button resource. Keep its original skin, label and cooldown display, while
+            // deriving the picker's enabled state from the live skill rules below.
             var component = UIHandCard_Com_Skill.CreateInstance();
             if (component == null || component.btn_Skill == null)
                 throw new InvalidOperationException(Lang.Get("error_native_skill_button_missing"));
             component.name = "DirectTargetCast.NativeSkillComponent";
             component.SetSize(source.width, source.height);
-            component.showCD.selectedIndex = source.showCD.selectedIndex;
-            component.txt_CD.text = source.txt_CD.text;
+            int cooldown = Mathf.Max(0, native.Self?.Property?.activeSkillCD.Value ?? 0);
+            component.showCD.selectedIndex = cooldown > 0 ? 1 : 0;
+            component.txt_CD.text = cooldown.ToString();
             component.image_Tip.visible = false;
             component.image_Hover.visible = false;
-            component.di_zhezhao.visible = source.di_zhezhao.visible;
-            component.txt_CD.visible = source.txt_CD.visible;
+            component.di_zhezhao.visible = false;
+            component.txt_CD.visible = cooldown > 0;
             component.btn_Skill.title = sourceButton.title;
             component.btn_Skill.selectedTitle = sourceButton.selectedTitle;
             if (component.btn_Skill.txt_Name != null && sourceButton.txt_Name != null) {
@@ -871,8 +872,11 @@ namespace DirectTargetCast.Features {
             component.btn_Skill.icon = sourceButton.icon;
             component.btn_Skill.selectedIcon = sourceButton.selectedIcon;
             component.btn_Skill.selected = sourceButton.selected;
-            component.btn_Skill.grayed = sourceButton.grayed;
-            component.btn_Skill.touchable = sourceButton.touchable;
+            // The picker is driven by the live SkillUsable/activeSkillCD checks. The
+            // native button can still carry a stale disabled state after a card reduces
+            // cooldown, so do not copy that stale state into the independent picker.
+            component.btn_Skill.grayed = false;
+            component.btn_Skill.touchable = true;
             component.btn_Skill.tooltips = sourceButton.tooltips;
             component.btn_Skill.onClick.Set((EventCallback0)(() => {
                 if (Visible && !_waiting && !InputCaptured && component.btn_Skill.touchable && !component.btn_Skill.grayed)
@@ -884,20 +888,21 @@ namespace DirectTargetCast.Features {
             _root!.AddChild(component);
         }
 
-        private void SyncSkillButton(NativeContext native) {
+        private void SyncSkillButton(NativeContext native, bool usable) {
             var source = native.View?.com_Skill;
             var sourceButton = source?.btn_Skill;
             var component = _skillComponent;
             if (source == null || sourceButton == null || component == null || component.isDisposed) return;
-            component.showCD.selectedIndex = source.showCD.selectedIndex;
-            component.txt_CD.text = source.txt_CD.text;
-            component.txt_CD.visible = source.txt_CD.visible;
-            component.di_zhezhao.visible = source.di_zhezhao.visible;
+            int cooldown = Mathf.Max(0, native.Self?.Property?.activeSkillCD.Value ?? 0);
+            component.showCD.selectedIndex = cooldown > 0 ? 1 : 0;
+            component.txt_CD.text = cooldown.ToString();
+            component.txt_CD.visible = cooldown > 0;
+            component.di_zhezhao.visible = false;
             component.btn_Skill.title = sourceButton.title;
             component.btn_Skill.selectedTitle = sourceButton.selectedTitle;
             component.btn_Skill.selected = sourceButton.selected;
-            component.btn_Skill.grayed = sourceButton.grayed;
-            component.btn_Skill.touchable = sourceButton.touchable;
+            component.btn_Skill.grayed = !usable;
+            component.btn_Skill.touchable = usable;
             component.btn_Skill.tooltips = sourceButton.tooltips;
             if (component.btn_Skill.txt_Name != null && sourceButton.txt_Name != null)
                 component.btn_Skill.txt_Name.text = sourceButton.txt_Name.text;
