@@ -1,6 +1,6 @@
 # DirectTargetCast
 
-**Version:** 1.7.0
+**Version:** 1.7.1
 **Author:** Glyceryl6
 **CesiumLoader SDK:** 4.1.14
 
@@ -9,14 +9,15 @@ Right-click a monster, player, tile, or a player in the turn-order list to see a
 ## How to use
 
 1. In a supported PvE or campaign battle, **right-click** a monster, player or tile during your card action phase.
-2. Right-click a player in the left turn-order list to select them directly. Their entire row is highlighted. Left-clicking still opens native player information or switches the camera.
-3. When multiple characters occupy a tile, their portraits and names appear at the top of the panel. Player names are blue, monster names are orange-red, and a highlighted border marks the selected target. Use the page arrows when there are more targets.
+2. Right-click a player in the left turn-order list to select them directly. The row uses the game’s native hover highlight. Left-clicking still opens native player information or switches the camera.
+3. When multiple characters occupy a tile, their portraits and names appear at the top of the panel. Player names are blue, monster names are orange-red, and a highlighted border marks the selected target. Use the page arrows when there are more targets. Monster health is displayed beside each name; the selected monster and its information are brought forward. Choose the tile entry when tile-targeted cards are available.
 4. **Left-click** a target in the list to update the available cards and skills. A target with no available actions shows a message; you can still select another target.
 5. Left-click a card or **Use Skill** to use it. Right-click another target or turn-order row to switch; click blank space, ×, or press Escape to close.
 
 ## Other features
 
-- Scaled full card previews show art, cost, description and counts for identical cards.
+- Scaled full card previews show art, cost, description and counts for identical cards. The count decreases when the game confirms success; the top of the window shows card uses.
+- Select yourself and expand Direct-use cards to access supported cards that need no target. This section starts collapsed to prevent accidental use.
 - Drag the window's top area to move it, or its edges and corners to resize it. The window follows its map target or stays anchored to the turn-order row.
 - Hover a card to see the native-style cast prompt and estimated damage or healing when applicable.
 - Native hand-card dragging, click-to-aim and the skill shortcut remain available. In retarget aim mode, left-click confirms the target and right-click cancels aiming.
@@ -39,6 +40,7 @@ AstralParty_ModLoader/mods/DirectTargetCast/config.json
 | `cards.drag.monster_preselect.enabled` | `true` | Show the native monster pre-selection list while dragging monster-target cards |
 | `cards.skip_effect_result_animation` | `true` | Skip the result-card flip when you use an effect or building card; counter cards are unaffected |
 | `cards.skip_teammate_effect_result_animation` | `true` | Skip the result-card flip when a teammate uses an effect or building card. When disabled, the native animation is shown on this client only; teammates’ own clients, opponents, and counter cards are unaffected |
+| `target.map_players.enabled` | `true` | Include players in map target lists. Disable to select monsters or tiles only; players remain selectable via the turn-order list |
 | `debug.world_selection` | `false` | Log right-click target selection for troubleshooting |
 
 The additional skill shortcut and the old quick-card panel are no longer available.
