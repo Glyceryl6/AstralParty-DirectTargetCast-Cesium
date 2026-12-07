@@ -81,7 +81,7 @@ namespace DirectTargetCast.Features {
                 Restore();
                 if (!_warned) {
                     _warned = true;
-                    SdkLog.Warn("DirectTargetCast", "效果牌快速结算功能暂不可用，已保留原版流程：" + ex.Message);
+                    SdkLog.Warn("DirectTargetCast", "卡牌快速结算功能暂不可用，已保留原版流程：" + ex.Message);
                 }
             }
         }
@@ -116,7 +116,7 @@ namespace DirectTargetCast.Features {
                 if (!SimpleSingletonProvider<GameLogicManager>.hasInstance) return false;
                 var cardLogic = SimpleSingletonProvider<GameLogicManager>.inst.card;
                 if (cardLogic == null || !cardLogic.cardActions.TryGetValue(model.CardId, out var card) ||
-                    card == null || card.Config == null || card.Config.CardType != CardType.Effect)
+                    card == null || card.Config == null || !SupportsResultSkip(card))
                     return false;
 
                 actions = cardLogic.cardActions;
@@ -127,10 +127,19 @@ namespace DirectTargetCast.Features {
             } catch (Exception ex) {
                 if (!_warned) {
                     _warned = true;
-                    SdkLog.Warn("DirectTargetCast", "无法临时跳过效果牌展示，已保留原版流程：" + ex.Message);
+                    SdkLog.Warn("DirectTargetCast", "无法临时跳过卡牌展示，已保留原版流程：" + ex.Message);
                 }
                 return false;
             }
+        }
+
+        private static bool SupportsResultSkip(Card card) {
+            if (card.Config.CardType == CardType.Effect) return true;
+            // The stock building callback only shows the result window. Building
+            // placement and attribute updates are handled separately by CardAttrShow.
+            // Keep unknown overrides on the native path in case a later card adds work.
+            return card.Config.CardType == CardType.Build && card is Card_Building &&
+                card.GetType().GetMethod(nameof(Card.CardCallBack))?.DeclaringType == typeof(Card_Building);
         }
 
         private bool ShouldSkipResult(UseEffectCardS2C model, int errId) {

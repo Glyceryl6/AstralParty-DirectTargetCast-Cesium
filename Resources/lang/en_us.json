@@ -85,12 +85,12 @@
   "error_world_selection_target_lost": "The selected target is no longer available",
   "target_action_reselect": "Choose a card or skill, then aim at a new target",
   "target_action_waiting": "Waiting for the game to finish the action…",
-  "config_skip_effect_result_animation": "Skip the result-card flip when you use an effect card. Teammate animations are controlled separately below; counter cards are unaffected.",
+  "config_skip_effect_result_animation": "Skip the result-card flip when you use an effect or building card. Teammate animations are controlled separately below; counter cards are unaffected.",
   "config_world_diagnostics": "Log world target click detection and action state (diagnostics).",
   "log_world_diagnostics": "World target diagnostics: ",
   "target_action_close": "Close",
   "error_native_skill_button_missing": "The native skill button could not be loaded",
   "error_native_close_button_missing": "The native close button could not be loaded",
   "target_action_skill_aim": "Select a skill target",
-  "config_skip_teammate_effect_result_animation": "Skip the result-card flip when a teammate uses an effect card. When disabled, the native animation is shown on this client only; teammates’ own clients, opponents, and counter cards are unaffected."
+  "config_skip_teammate_effect_result_animation": "Skip the result-card flip when a teammate uses an effect or building card. When disabled, the native animation is shown on this client only; teammates’ own clients, opponents, and counter cards are unaffected."
 }

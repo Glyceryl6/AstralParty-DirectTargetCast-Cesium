@@ -85,12 +85,12 @@
   "error_world_selection_target_lost": "選択した対象は利用できなくなりました",
   "target_action_reselect": "カードまたはスキルを選び、対象を選び直す",
   "target_action_waiting": "カード使用結果を待機中…",
-  "config_skip_effect_result_animation": "自分が効果カードを使用した後の反転演出を省略します。味方の演出は下の別設定で変更できます。反撃カードには影響しません。",
+  "config_skip_effect_result_animation": "自分が効果カードまたは建築カードを使用した後の反転演出を省略します。味方の演出は下の別設定で変更できます。反撃カードには影響しません。",
   "config_world_diagnostics": "マップ対象のクリック検出と操作状態を記録します（診断用）",
   "log_world_diagnostics": "マップ対象の診断：",
   "target_action_close": "閉じる",
   "error_native_skill_button_missing": "標準のスキルボタンを読み込めません",
   "error_native_close_button_missing": "標準の閉じるボタンを読み込めません",
   "target_action_skill_aim": "スキルの対象を選択",
-  "config_skip_teammate_effect_result_animation": "味方が効果カードを使用した後の反転演出を省略します。無効にすると、このクライアントでは通常の演出を表示します。味方自身のクライアント、敵プレイヤー、反撃カードには影響しません。"
+  "config_skip_teammate_effect_result_animation": "味方が効果カードまたは建築カードを使用した後の反転演出を省略します。無効にすると、このクライアントでは通常の演出を表示します。味方自身のクライアント、敵プレイヤー、反撃カードには影響しません。"
 }

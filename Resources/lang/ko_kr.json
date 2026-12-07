@@ -85,12 +85,12 @@
   "error_world_selection_target_lost": "선택한 대상은 더 이상 사용할 수 없습니다",
   "target_action_reselect": "카드 또는 스킬을 선택한 후 대상을 다시 지정",
   "target_action_waiting": "카드 사용 결과 대기 중…",
-  "config_skip_effect_result_animation": "내가 효과 카드를 사용한 후의 뒤집기 연출을 건너뜁니다. 팀원 연출은 아래 별도 설정으로 조정하며, 반격 카드는 영향을 받지 않습니다.",
+  "config_skip_effect_result_animation": "내가 효과 카드나 건설 카드를 사용한 후의 뒤집기 연출을 건너뜁니다. 팀원 연출은 아래 별도 설정으로 조정하며, 반격 카드는 영향을 받지 않습니다.",
   "config_world_diagnostics": "지도 대상 클릭 감지 및 조작 상태를 기록합니다(진단용).",
   "log_world_diagnostics": "지도 대상 진단: ",
   "target_action_close": "닫기",
   "error_native_skill_button_missing": "기본 스킬 버튼을 불러올 수 없습니다",
   "error_native_close_button_missing": "기본 닫기 버튼을 불러올 수 없습니다",
   "target_action_skill_aim": "스킬 대상 선택",
-  "config_skip_teammate_effect_result_animation": "팀원이 효과 카드를 사용한 후의 뒤집기 연출을 건너뜁니다. 끄면 이 클라이언트에서만 기본 연출을 표시합니다. 팀원 본인의 클라이언트, 상대 팀 및 반격 카드는 영향을 받지 않습니다."
+  "config_skip_teammate_effect_result_animation": "팀원이 효과 카드나 건설 카드를 사용한 후의 뒤집기 연출을 건너뜁니다. 끄면 이 클라이언트에서만 기본 연출을 표시합니다. 팀원 본인의 클라이언트, 상대 팀 및 반격 카드는 영향을 받지 않습니다."
 }

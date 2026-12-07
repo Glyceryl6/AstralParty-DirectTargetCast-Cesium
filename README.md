@@ -82,8 +82,8 @@ AstralParty_ModLoader/mods/DirectTargetCast/config.json
 | `skills.enabled` | `true` | 启用主动技能指向施放 |
 | `cards.drag.monster_direct.enabled` | `true` | 拖动原版手牌时，允许直接命中地图怪物 |
 | `cards.drag.monster_preselect.enabled` | `true` | 拖动怪物目标卡牌时显示原版怪物预选列表 |
-| `cards.skip_effect_result_animation` | `true` | 跳过自己使用效果牌后的翻牌展示；反制牌不受影响 |
-| `cards.skip_teammate_effect_result_animation` | `true` | 跳过队友使用效果牌后的翻牌展示；关闭后仅在本机显示队友动画，不影响队友自己的客户端；敌方玩家和反制牌不受影响 |
+| `cards.skip_effect_result_animation` | `true` | 跳过自己使用效果牌或建筑牌后的翻牌展示；反制牌不受影响 |
+| `cards.skip_teammate_effect_result_animation` | `true` | 跳过队友使用效果牌或建筑牌后的翻牌展示；关闭后仅在本机显示队友动画，不影响队友自己的客户端；敌方玩家和反制牌不受影响 |
 | `debug.world_selection` | `false` | 排查地图点击、目标命中、手牌与操作状态 |
 
 额外技能快捷键和快捷卡牌面板已移除，不再提供对应的按键设置。
