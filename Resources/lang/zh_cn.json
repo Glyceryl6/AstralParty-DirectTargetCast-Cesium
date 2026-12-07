@@ -56,7 +56,7 @@
   "log_skill_badge_unavailable": "技能目标图标暂不可用，不影响技能指向施放：",
   "log_skill_cast_paused": "技能快捷施放已暂停，请手动操作：",
   "log_target_preview_unavailable": "原版目标提示暂不可用，不影响快捷施放：",
-  "mod_description": "点击地图上的怪物、队友或地块，直接选择卡牌或发动技能，还可跳过效果牌和建筑牌的翻牌动画。",
+  "mod_description": "右键选择地图目标或行动栏中的玩家，直接使用卡牌和技能，轻松切换同格目标，还可跳过效果牌和建筑牌的翻牌动画。",
   "mod_display_name": "效果牌与技能指向施放",
   "panel_aim": "请指向目标",
   "panel_confirm": "确认使用",
