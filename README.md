@@ -1,6 +1,6 @@
 # DirectTargetCast（效果牌与技能指向施放）
 
-**版本：1.8.1**
+**版本：1.9.0**
 **作者：Glyceryl6**
 **CesiumLoader SDK：4.1.14**
 
