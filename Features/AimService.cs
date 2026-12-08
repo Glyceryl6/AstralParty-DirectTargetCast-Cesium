@@ -15,6 +15,7 @@ namespace DirectTargetCast.Features {
         private readonly TargetRules _rules;
         private bool _cardsEnabled, _skillsEnabled, _disposed;
         private bool _monsterDirectDragEnabled = true, _monsterPreselectEnabled = true;
+        private bool _teammateDirectDragEnabled;
         private bool _mapPlayerTargets = true;
         private long _attempted, _roomId, _roomTime;
         private UIHandCardPanel? _attachedView;
@@ -23,17 +24,22 @@ namespace DirectTargetCast.Features {
 
         internal AimService(TargetRules rules) { _rules = rules; }
 
-        internal void Configure(bool cards, bool skills, bool monsterDirectDragEnabled, bool monsterPreselectEnabled, bool worldDiagnostics, bool mapPlayerTargets) {
+        internal void Configure(bool cards, bool skills, bool monsterDirectDragEnabled,
+            bool teammateDirectDragEnabled, bool monsterPreselectEnabled, bool worldDiagnostics,
+            bool mapPlayerTargets) {
             if (_cardsEnabled != cards || _skillsEnabled != skills || _mapPlayerTargets != mapPlayerTargets) ClearWorldTargetSelection();
             _mapPlayerTargets = mapPlayerTargets;
             if (!cards) ClearCards(preserveWorld: true);
             if (!skills) ClearSkillAim();
             if (!skills) RemoveSkillHooks();
-            if (_monsterDirectDragEnabled != monsterDirectDragEnabled || _monsterPreselectEnabled != monsterPreselectEnabled)
+            if (_monsterDirectDragEnabled != monsterDirectDragEnabled ||
+                _teammateDirectDragEnabled != teammateDirectDragEnabled ||
+                _monsterPreselectEnabled != monsterPreselectEnabled)
                 CancelCardAim(resumeNativeDrag: true);
             _cardsEnabled = cards;
             _skillsEnabled = skills;
             _monsterDirectDragEnabled = monsterDirectDragEnabled;
+            _teammateDirectDragEnabled = teammateDirectDragEnabled;
             _monsterPreselectEnabled = monsterPreselectEnabled;
             _worldDiagnostics = worldDiagnostics;
             if (!cards && !skills) { ClearWorldTargetSelection(); UnbindWorldInput(); }

@@ -117,7 +117,8 @@ namespace DirectTargetCast.Features {
         }
 
         internal TargetHit DetectCardHit(NativeContext native, TargetKind kind, RepeatedField<long> allowed,
-            UIHandCard_Button_Card card, bool show, out Vector2 point, bool allowMonster = true) {
+            UIHandCard_Button_Card card, bool show, out Vector2 point, bool allowMonster = true,
+            bool allowTeammates = true) {
             Vector2 cursor = Stage.inst.touchPosition;
             point = cursor;
             Vector3 mouse = UnityEngine.Input.mousePosition;
@@ -127,7 +128,7 @@ namespace DirectTargetCast.Features {
             }
 
             long cursorId = Find(native, kind, allowed, cursor, mouse, HitWithoutHand(native, cursor),
-                out var cursorRow, out var cursorActor, out bool cursorValid, allowMonster);
+                out var cursorRow, out var cursorActor, out bool cursorValid, allowMonster, allowTeammates);
             if (cursorId != 0 && cursorValid) {
                 if (show) SetHover(cursorRow, cursorActor, true);
                 return new TargetHit(cursorId, true);
@@ -149,7 +150,8 @@ namespace DirectTargetCast.Features {
                 float distance = (p - cursor).sqrMagnitude;
                 var hit = HitWithoutHand(native, p);
                 var world = new Vector3(p.x, Screen.height - p.y, 0f);
-                long id = Find(native, kind, allowed, p, world, hit, out var row, out var actor, out bool valid, allowMonster);
+                long id = Find(native, kind, allowed, p, world, hit, out var row, out var actor,
+                    out bool valid, allowMonster, allowTeammates);
                 if (id == 0) continue;
                 if (valid && distance < bestValidDistance) {
                     bestValidId = id; bestValidDistance = distance; bestValidRow = row; bestValidActor = actor; point = p;
@@ -170,8 +172,9 @@ namespace DirectTargetCast.Features {
         }
 
         internal long DetectCard(NativeContext native, TargetKind kind, RepeatedField<long> allowed,
-            UIHandCard_Button_Card card, bool show, out Vector2 point, bool allowMonster = true) {
-            var hit = DetectCardHit(native, kind, allowed, card, show, out point, allowMonster);
+            UIHandCard_Button_Card card, bool show, out Vector2 point, bool allowMonster = true,
+            bool allowTeammates = true) {
+            var hit = DetectCardHit(native, kind, allowed, card, show, out point, allowMonster, allowTeammates);
             return hit.Valid ? hit.Id : 0;
         }
 
@@ -389,7 +392,8 @@ namespace DirectTargetCast.Features {
 
         private long Find(NativeContext native, TargetKind kind, RepeatedField<long>? allowed, Vector2 screen,
             Vector3 worldScreen, GObject? hit, out UIBattleInfo_Button_PlayerInfo? row,
-            out CharacterAnimator? actor, out bool valid, bool allowMonster = true, bool worldPicker = false, bool allowPlayerRows = true) {
+            out CharacterAnimator? actor, out bool valid, bool allowMonster = true, bool allowTeammates = true,
+            bool worldPicker = false, bool allowPlayerRows = true) {
             row = null; actor = null; valid = false;
             if (!OnScreen(screen)) return 0;
             bool blocked = Contains(native.View?.btn_Move, screen) || Contains(native.View?.com_Skill?.btn_Skill, screen);
@@ -422,6 +426,13 @@ namespace DirectTargetCast.Features {
             // This switch is used only by physical hand-card dragging. World-click
             // selection and click-to-aim retain their native target discovery behavior.
             if (!allowMonster && target.characterType == CharacterType.Monster) {
+                row = null; actor = null;
+                return 0;
+            }
+            // 拖动原版手牌时，可单独禁止直接命中队友，避免把作用于队友/自己的牌误给队友；
+            // 自己仍保留直接施放。未识别出自己时按最安全的方式处理。
+            if (!allowTeammates && target.characterType == CharacterType.Hero &&
+                id != (native.Self?.player.Id ?? 0L)) {
                 row = null; actor = null;
                 return 0;
             }

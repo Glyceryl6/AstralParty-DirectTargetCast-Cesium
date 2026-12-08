@@ -75,6 +75,7 @@
   "target_unavailable": "不可用",
   "target_use_action": "對 {0} 使用 {1}",
   "config_monster_direct_drag": "拖曳原版手牌時，允許直接瞄準地圖上的怪物。關閉後仍可透過怪物預選清單（若啟用）或原版怪物選擇視窗選擇目標。",
+  "config_teammate_direct_drag": "拖曳原版手牌時，允許直接瞄準隊友使用作用於玩家或隊友的牌。關閉後拖到隊友身上不會直接使用，避免誤給隊友；仍可透過原版選擇視窗或行動欄選擇。",
   "config_monster_preselect": "拖曳怪物目標效果牌時顯示原版怪物預選清單。關閉後不顯示該清單；仍可使用地圖直接瞄準（若啟用）或原版怪物選擇視窗。",
   "target_action_list_title": "選擇對 {0} 使用的卡牌",
   "target_action_skill_button": "發動技能",

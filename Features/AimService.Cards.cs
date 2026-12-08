@@ -489,7 +489,7 @@ namespace DirectTargetCast.Features {
             }
             if (keepMonsterPreview) _targeting.Clear();
             var targetHit = _targeting.DetectCardHit(_native, kind, targets, item, true, out var point,
-                allowMonster: _monsterDirectDragEnabled);
+                allowMonster: _monsterDirectDragEnabled, allowTeammates: _teammateDirectDragEnabled);
             string? impactText = null;
             if (targetHit.Valid && targetHit.Id != 0) {
                 var targetData = _native.Logic?.battle.GetPlayerDataById(targetHit.Id);
@@ -742,7 +742,7 @@ namespace DirectTargetCast.Features {
                 var allowed = _native.CardTargets(action!);
                 if (allowed == null) { MoveOutsideHotZone(item); return; }
                 long target = _targeting.DetectCard(_native, playerKind, allowed, item, false, out _,
-                    allowMonster: _monsterDirectDragEnabled);
+                    allowMonster: _monsterDirectDragEnabled, allowTeammates: _teammateDirectDragEnabled);
                 if (target == 0) {
                     // Only on release without a legal target, let the normal drag-end open its
                     // selection/confirmation window. The invisible native rectangle is unchanged.

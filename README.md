@@ -1,6 +1,6 @@
 # DirectTargetCast（效果牌与技能指向施放）
 
-**版本：1.7.1**
+**版本：1.8.0**
 **作者：Glyceryl6**
 **CesiumLoader SDK：4.1.14**
 
@@ -37,6 +37,7 @@ AstralParty_ModLoader/mods/DirectTargetCast/config.json
 | `cards.enabled` | `true` | 启用效果牌及建筑牌指向施放 |
 | `skills.enabled` | `true` | 启用主动技能指向施放 |
 | `cards.drag.monster_direct.enabled` | `true` | 拖动原版手牌时，允许直接命中地图怪物 |
+| `cards.drag.teammate_direct.enabled` | `false` | 拖动原版手牌时，允许直接命中队友并使用作用于玩家或队友的牌。关闭后拖到队友身上不会直接使用，避免误给队友；仍可通过原版选择窗口或行动栏选择 |
 | `cards.drag.monster_preselect.enabled` | `true` | 拖动怪物目标卡牌时显示原版怪物预选列表 |
 | `cards.skip_effect_result_animation` | `true` | 跳过自己使用效果牌或建筑牌后的翻牌展示；反制牌不受影响 |
 | `cards.skip_teammate_effect_result_animation` | `true` | 跳过队友使用效果牌或建筑牌后的翻牌展示；关闭后仅在本机显示队友动画，不影响队友自己的客户端；敌方玩家和反制牌不受影响 |

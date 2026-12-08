@@ -1,6 +1,6 @@
 # DirectTargetCast
 
-**Version:** 1.7.1
+**Version:** 1.8.0
 **Author:** Glyceryl6
 **CesiumLoader SDK:** 4.1.14
 
@@ -37,6 +37,7 @@ AstralParty_ModLoader/mods/DirectTargetCast/config.json
 | `cards.enabled` | `true` | Enable effect/building card targeting |
 | `skills.enabled` | `true` | Enable active-skill targeting |
 | `cards.drag.monster_direct.enabled` | `true` | Allow dragging a native hand card directly onto a map monster |
+| `cards.drag.teammate_direct.enabled` | `false` | Allow dragging a native hand card directly onto a teammate. When disabled, dropping a card on a teammate will not cast it immediately; use the native selection window or the action bar instead |
 | `cards.drag.monster_preselect.enabled` | `true` | Show the native monster pre-selection list while dragging monster-target cards |
 | `cards.skip_effect_result_animation` | `true` | Skip the result-card flip when you use an effect or building card; counter cards are unaffected |
 | `cards.skip_teammate_effect_result_animation` | `true` | Skip the result-card flip when a teammate uses an effect or building card. When disabled, the native animation is shown on this client only; teammates’ own clients, opponents, and counter cards are unaffected |

@@ -14,7 +14,7 @@ namespace DirectTargetCast {
         private bool _configWarned;
 
         public override string Name => "DirectTargetCast";
-        public override string Version => "1.7.1";
+        public override string Version => "1.8.0";
         public override string Author => "Glyceryl6";
         public override string Description => Lang.Get("mod_description");
 
@@ -45,6 +45,10 @@ namespace DirectTargetCast {
                     Lang.For("zh_cn", "config_monster_direct_drag"),
                     Lang.For("zh_tw", "config_monster_direct_drag"),
                     Lang.For("en_us", "config_monster_direct_drag")));
+                config.SetDefault("cards.drag.teammate_direct.enabled", false, ConfigDoc.Of(
+                    Lang.For("zh_cn", "config_teammate_direct_drag"),
+                    Lang.For("zh_tw", "config_teammate_direct_drag"),
+                    Lang.For("en_us", "config_teammate_direct_drag")));
                 config.SetDefault("cards.drag.monster_preselect.enabled", true, ConfigDoc.Of(
                     Lang.For("zh_cn", "config_monster_preselect"),
                     Lang.For("zh_tw", "config_monster_preselect"),
@@ -87,6 +91,7 @@ namespace DirectTargetCast {
                 _config.GetBool("cards.enabled", true),
                 _config.GetBool("skills.enabled", true),
                 _config.GetBool("cards.drag.monster_direct.enabled", true),
+                _config.GetBool("cards.drag.teammate_direct.enabled", false),
                 _config.GetBool("cards.drag.monster_preselect.enabled", true),
                 _config.GetBool("debug.world_selection", false),
                 _config.GetBool("target.map_players.enabled", true));
