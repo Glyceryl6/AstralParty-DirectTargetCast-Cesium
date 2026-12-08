@@ -1,7 +1,5 @@
 using System;
-using System.Reflection;
 using CesiumLoader.SDK.Logging;
-using Cysharp.Threading.Tasks;
 using FairyGUI;
 using Tools;
 using UI;
@@ -10,22 +8,6 @@ using UnityEngine;
 namespace DirectTargetCast.Features {
     /// <summary>Own instance of the stock mark-line effect; never enters mark mode.</summary>
     internal sealed class SkillAimLine : IDisposable {
-        // 游戏更新在 ShowGameObject 后增加了参数；用反射按运行时签名调用，
-        // 避免引用 DLL 与游戏内热更新程序集版本不一致时出现 MethodNotFind。
-        private static readonly MethodInfo? ShowGameObjectMethod = FindShowGameObject();
-        private static MethodInfo? FindShowGameObject() {
-            try {
-                foreach (MethodInfo method in typeof(GameObjectManager).GetMethods(
-                             BindingFlags.Instance | BindingFlags.Public)) {
-                    if (!string.Equals(method.Name, "ShowGameObject", StringComparison.Ordinal)) continue;
-                    ParameterInfo[] parameters = method.GetParameters();
-                    if (parameters.Length < 2 || parameters[0].ParameterType != typeof(string) ||
-                        parameters[1].ParameterType != typeof(GGraph)) continue;
-                    return method;
-                }
-            } catch (Exception) { /* 运行时类型不可用时退回原版逐项路径。 */ }
-            return null;
-        }
         private GRoot? _owner;
         private GGraph? _graph;
         private LineRenderer? _line;
@@ -72,24 +54,7 @@ namespace DirectTargetCast.Features {
                 // Native ExpressionWindow.TryShowUILine uses this exact prefab.
                 string? key = 1013.GetEffectDataConfigure()?.EffectName;
                 if (string.IsNullOrEmpty(key)) throw new InvalidOperationException(Lang.Get("error_line_asset_missing"));
-                MethodInfo method = ShowGameObjectMethod ??
-                    throw new MissingMethodException("UI.GameObjectManager", "ShowGameObject");
-                var manager = SimpleSingletonProvider<GameObjectManager>.inst;
-                ParameterInfo[] parameters = method.GetParameters();
-                object?[] args = new object?[parameters.Length];
-                args[0] = key!;
-                args[1] = graph;
-                if (args.Length > 2) args[2] = 1f;
-                if (args.Length > 3) args[3] = false;
-                for (int i = 4; i < args.Length; i++) args[i] = Type.Missing;
-                object? result;
-                try { result = method.Invoke(manager, args); }
-                catch (TargetInvocationException ex) { throw ex.InnerException ?? ex; }
-                GameObject? obj = result switch {
-                    UniTask<GameObject> task => await task,
-                    GameObject gameObject => gameObject,
-                    _ => null,
-                };
+                var obj = await SimpleSingletonProvider<GameObjectManager>.inst.ShowGameObject(key!, graph);
                 // The skill may have ended or a new scene may have replaced this graph while loading.
                 if (!ReferenceEquals(graph, _graph) || graph.isDisposed) return;
                 _line = obj == null ? null : obj.GetComponent<LineRenderer>();
