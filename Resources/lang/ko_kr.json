@@ -64,6 +64,8 @@
   "panel_title": "빠른 효과 카드",
   "skill_aim_enemy": "사용 가능한 적을 좌클릭하여 스킬을 사용하세요",
   "skill_aim_monster": "사용 가능한 몬스터를 좌클릭하여 스킬을 사용하세요",
+  "skill_aim_land": "사용 가능한 타일을 좌클릭하여 스킬을 사용하세요",
+  "skill_target_land": "타일 대상",
   "skill_aim_player": "사용 가능한 플레이어를 좌클릭하여 스킬을 사용하세요",
   "skill_target_enemy": "몬스터 또는 적 플레이어 대상",
   "skill_target_enemy_player": "적 플레이어 대상",

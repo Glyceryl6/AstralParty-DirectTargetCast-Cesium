@@ -64,6 +64,8 @@
   "panel_title": "クイック効果カード",
   "skill_aim_enemy": "対象の敵を左クリックしてスキルを使用",
   "skill_aim_monster": "対象モンスターを左クリックしてスキルを使用",
+  "skill_aim_land": "対象のマスを左クリックしてスキルを使用",
+  "skill_target_land": "マスが対象",
   "skill_aim_player": "対象プレイヤーを左クリックしてスキルを使用",
   "skill_target_enemy": "モンスターまたは敵プレイヤーが対象",
   "skill_target_enemy_player": "敵プレイヤーが対象",

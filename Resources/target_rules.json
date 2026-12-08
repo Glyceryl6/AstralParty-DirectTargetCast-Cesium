@@ -116,6 +116,41 @@
     "30802": {
       "target": "player",
       "countParam": -1
+    },
+    "12203": {
+      "target": "land",
+      "countParam": -1,
+      "rangeParam": 5
+    },
+    "12901": {
+      "target": "land",
+      "countParam": -1,
+      "rangeParam": 0
+    },
+    "12902": {
+      "target": "land",
+      "countParam": -1,
+      "rangeParam": 0
+    },
+    "13001": {
+      "target": "land",
+      "countParam": -1,
+      "rangeParam": 0
+    },
+    "13002": {
+      "target": "land",
+      "countParam": -1,
+      "rangeParam": 0
+    },
+    "30601": {
+      "target": "land",
+      "countParam": -1,
+      "rangeParam": 1
+    },
+    "30602": {
+      "target": "land",
+      "countParam": -1,
+      "rangeParam": 1
     }
   }
 }

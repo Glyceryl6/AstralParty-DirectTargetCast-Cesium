@@ -23,6 +23,7 @@ Right-click a monster, player, tile, or a player in the turn-order list to see a
 - Native hand-card dragging, click-to-aim and the skill shortcut remain available. In retarget aim mode, left-click confirms the target and right-click cancels aiming.
 - After a card is used, the panel waits for the game's confirmation. It refreshes if another action is allowed, including when a card or character effect reduces skill cooldown; if dismissed, it can be reopened once the action is ready.
 - Independently skip effect/building card flip animations for yourself or teammates. Counter cards are unaffected.
+- Supports active skills that target a tile (e.g. characters 122, 129, 130 and 306): click the skill button, then left-click a valid tile to cast without the native tile-selection window.
 
 ## Configuration
 

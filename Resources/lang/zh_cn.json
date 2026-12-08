@@ -64,6 +64,8 @@
   "panel_title": "快捷效果牌",
   "skill_aim_enemy": "请左键点击可用的敌方目标，立即发动技能",
   "skill_aim_monster": "请左键点击可用的怪物，立即发动技能",
+  "skill_aim_land": "请左键点击可用地块，立即发动技能",
+  "skill_target_land": "对地块施放",
   "skill_aim_player": "请左键点击可用的玩家，立即发动技能",
   "skill_target_enemy": "对怪物 / 敌方玩家施放",
   "skill_target_enemy_player": "对敌方玩家施放",

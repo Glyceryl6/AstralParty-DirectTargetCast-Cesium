@@ -3,11 +3,12 @@ using System.Collections.Generic;
 using CesiumLoader.SDK.Configuration;
 
 namespace DirectTargetCast.Features {
-    internal enum TargetKind { Player, Monster, Enemy }
+    internal enum TargetKind { Player, Monster, Enemy, Land }
 
     internal sealed class TargetRule {
         internal TargetKind Kind;
         internal int CountParam;
+        internal int RangeParam;
         internal bool IsSingle(IList<int> parameters) => CountParam == -1 ||
             (CountParam >= 0 && parameters != null && CountParam < parameters.Count && parameters[CountParam] == 1);
     }
@@ -28,13 +29,22 @@ namespace DirectTargetCast.Features {
             foreach (var pair in entries) {
                 if (!int.TryParse(pair.Key, out int id) || id <= 0 ||
                     !(pair.Value is Dictionary<string, object> entry) || !entry.TryGetValue("target", out var t) ||
-                    !(t is string type) || (type != "player" && type != "monster" && type != "enemy") ||
+                    !(t is string type) || (type != "player" && type != "monster" && type != "enemy" && type != "land") ||
                     !entry.TryGetValue("countParam", out var c) || !(c is double count) ||
                     count < -1 || count > int.MaxValue || count != Math.Floor(count))
                     throw new FormatException("target_rules.json: skills/" + pair.Key);
+                int rangeParam = -1;
+                if (entry.TryGetValue("rangeParam", out var r)) {
+                    if (!(r is double range) || range < -1 || range > int.MaxValue ||
+                        range != Math.Floor(range))
+                        throw new FormatException("target_rules.json: skills/" + pair.Key + "/rangeParam");
+                    rangeParam = (int)range;
+                }
                 Skills.Add(id, new TargetRule {
-                    Kind = type == "player" ? TargetKind.Player : type == "enemy" ? TargetKind.Enemy : TargetKind.Monster,
-                    CountParam = (int)count
+                    Kind = type == "player" ? TargetKind.Player : type == "land" ? TargetKind.Land :
+                        type == "enemy" ? TargetKind.Enemy : TargetKind.Monster,
+                    CountParam = (int)count,
+                    RangeParam = rangeParam
                 });
             }
         }

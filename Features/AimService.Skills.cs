@@ -184,6 +184,7 @@ namespace DirectTargetCast.Features {
         private static string SkillTargetTooltip(int skillId, TargetKind kind, bool isPvp) {
             // The badge describes the native selection rules, independently of cooldown.
             // Put the actual target in the text; never spend the first line on a generic header.
+            if (kind == TargetKind.Land) return Lang.Get("skill_target_land");
             switch (skillId) {
                 case 10701: case 10901: case 11201: case 11501:
                 case 12001: case 12501: case 12701:
@@ -200,6 +201,8 @@ namespace DirectTargetCast.Features {
         }
 
         private static string SkillAimPrompt(TargetKind kind) {
+            if (kind == TargetKind.Land)
+                return Lang.Get("skill_aim_land");
             if (kind == TargetKind.Player)
                 return Lang.Get("skill_aim_player");
             if (kind == TargetKind.Monster)
@@ -298,13 +301,24 @@ namespace DirectTargetCast.Features {
             }
 
             if (_aimSkill != null) {
-                var allowed = _native.SkillTargets(_aimSkill);
-                if (allowed == null) { ClearSkillAim(); return; }
-                var hit = _targeting.DetectSkillHit(_native, rule!.Kind, allowed, true);
-                _line.SetInvalid(hit.Id != 0 && !hit.Valid);
-                if (hit.Id == 0) _preview.ShowInstruction(SkillAimPrompt(rule.Kind));
-                else _preview.Update(_native, hit.Id, _aimSkill.skillConfig.NameID, UIStringType.Skill,
-                    _aimSkill.skillId, unavailable: !hit.Valid);
+                TargetRule aimRule = _rules.Skills[_aimSkill.skillId];
+                if (aimRule.Kind == TargetKind.Land) {
+                    int landRange = SkillLandRange(_aimSkill, aimRule);
+                    var land = _targeting.DetectPanelLand(_native, landRange, false, true,
+                        out bool landValid);
+                    _line.SetInvalid(land != null && !landValid);
+                    if (land == null) _preview.ShowInstruction(SkillAimPrompt(TargetKind.Land));
+                    else _preview.UpdateLand(land, _aimSkill.skillConfig.NameID, _aimSkill.skillId,
+                        unavailable: !landValid);
+                } else {
+                    var allowed = _native.SkillTargets(_aimSkill);
+                    if (allowed == null) { ClearSkillAim(); return; }
+                    var hit = _targeting.DetectSkillHit(_native, rule!.Kind, allowed, true);
+                    _line.SetInvalid(hit.Id != 0 && !hit.Valid);
+                    if (hit.Id == 0) _preview.ShowInstruction(SkillAimPrompt(rule.Kind));
+                    else _preview.Update(_native, hit.Id, _aimSkill.skillConfig.NameID, UIStringType.Skill,
+                        _aimSkill.skillId, unavailable: !hit.Valid);
+                }
                 UpdateLine();
                 // Fallback for a lost TouchEnd event. A plain button click leaves aim mode active;
                 // only a real pointer drag is completed on button release.
@@ -408,13 +422,25 @@ namespace DirectTargetCast.Features {
             CancelCardAim();
             ClearWorldTargetSelection();
             ClearHandCardAim();
+            TargetRule rule = _rules.Skills[skill.skillId];
+            if (!SkillReady(skill, true)) return;
+            if (rule.Kind == TargetKind.Land) {
+                _aimSkill = skill;
+                _skillSn = _native.Sn;
+                _mouseStarted = mouseStarted;
+                _lastHeld = InputService.IsMouseButtonHeld(0);
+                _preview.ShowInstruction(SkillAimPrompt(rule.Kind));
+                _line.SetInvalid(false);
+                UpdateLine();
+                return;
+            }
             var allowed = _native.SkillTargets(skill);
-            if (!SkillReady(skill, true) || allowed == null || allowed.Count == 0) return;
+            if (allowed == null || allowed.Count == 0) return;
             _aimSkill = skill;
             _skillSn = _native.Sn;
             _mouseStarted = mouseStarted;
             _lastHeld = InputService.IsMouseButtonHeld(0);
-            _preview.ShowInstruction(SkillAimPrompt(_rules.Skills[skill.skillId].Kind));
+            _preview.ShowInstruction(SkillAimPrompt(rule.Kind));
             _line.SetInvalid(false);
             UpdateLine();
         }
@@ -458,6 +484,33 @@ namespace DirectTargetCast.Features {
                 if (!_skillsEnabled || _skillFault || !_native.Refresh() || _native.Sn != _skillSn ||
                     !ReferenceEquals(_native.View!.com_Skill.btn_Skill, _skillButton) ||
                     !GetSkill(out var current, out var rule) || !ReferenceEquals(aim, current) || !SkillReady(aim, true)) return;
+                if (rule!.Kind == TargetKind.Land) {
+                    int landRange = SkillLandRange(aim, rule);
+                    var land = _targeting.DetectPanelLand(_native, landRange, false, false,
+                        out bool landValid);
+                    if (land == null) return; // Clicking empty space cancels aim mode.
+                    if (!landValid) {
+                        _preview.UpdateLand(land, aim.skillConfig.NameID, aim.skillId,
+                            unavailable: true);
+                        _line.SetInvalid(true);
+                        keepAim = true;
+                        return;
+                    }
+
+                    _attempted = _skillSn;
+                    MarkInputConsume.Consume();
+                    locked = true;
+                    _native.Forbid();
+                    _nativeClickLocked = false;
+                    _unlockNativeClickPending = false;
+                    var landButton = _native.View!.com_Skill.btn_Skill;
+                    landButton.touchable = false;
+                    landButton.grayed = true;
+                    sendStarted = true;
+                    _native.Logic!.card.RequestReleaseSkillC2S(sn, aim.skillId, null, null, null, 0,
+                        new List<int> { land.Id });
+                    return;
+                }
                 var allowed = _native.SkillTargets(aim);
                 if (allowed == null) return;
                 var hit = _targeting.DetectSkillHit(_native, rule!.Kind, allowed, true);
@@ -491,6 +544,13 @@ namespace DirectTargetCast.Features {
             } finally { if (!keepAim) ClearSkillAim(); }
         }
 
+        private static int SkillLandRange(Skill skill, TargetRule rule) {
+            if (skill.skillConfig == null || rule.RangeParam < 0) return -1;
+            var parameters = skill.skillConfig.Params;
+            return parameters != null && rule.RangeParam < parameters.Count
+                ? parameters[rule.RangeParam] : 0;
+        }
+
         // World selection follows the stock skill action gate and live skill rules, not
         // the native button's cached grayed/touchable state. Some card effects update
         // activeSkillCD after the last DealUseEffectCard UI refresh, so the button can lag.
@@ -506,7 +566,8 @@ namespace DirectTargetCast.Features {
         private bool CanUseWorldSkill(long targetId, out Skill? skill) {
             skill = null;
             if (!_skillsEnabled || _skillFault || !GetSkill(out skill, out var rule) ||
-                skill == null || rule == null || !SkillReadyForWorld(skill)) return false;
+                skill == null || rule == null || rule.Kind == TargetKind.Land ||
+                !SkillReadyForWorld(skill)) return false;
             var allowed = _native.SkillTargets(skill);
             if (allowed == null) return false;
             if (targetId != 0) return WorldTargetAvailable(targetId) && allowed.Contains(targetId);

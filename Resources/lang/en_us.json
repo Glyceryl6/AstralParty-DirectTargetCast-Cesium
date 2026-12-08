@@ -64,6 +64,8 @@
   "panel_title": "Quick effect cards",
   "skill_aim_enemy": "Click a valid enemy to use the skill",
   "skill_aim_monster": "Click a valid monster to use the skill",
+  "skill_aim_land": "Click a valid tile to use the skill",
+  "skill_target_land": "Targets a tile",
   "skill_aim_player": "Click a valid player to use the skill",
   "skill_target_enemy": "Targets monsters or enemy players",
   "skill_target_enemy_player": "Targets enemy players",
