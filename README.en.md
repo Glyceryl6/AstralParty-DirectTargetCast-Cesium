@@ -1,6 +1,6 @@
 # DirectTargetCast
 
-**Version:** 1.9.0
+**Version:** 1.9.1
 **Author:** Glyceryl6
 **CesiumLoader SDK:** 4.1.14
 
