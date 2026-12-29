@@ -68,8 +68,19 @@ namespace DirectTargetCast.Features {
             internal GGraph? CountBackground;
             internal GTextField? CountLabel;
             internal UIHandCard_Button_Card Item = null!;
+            internal string Key = string.Empty;
             internal int Guid, Count;
             internal bool Hover;
+        }
+        private sealed class CardSlot {
+            internal string Key = string.Empty;
+            internal string Identity = string.Empty;
+            internal UIHandCard_Button_Card? Item;
+            internal int Guid;
+            internal int Count;
+            internal readonly List<int> Guids = new List<int>();
+            internal bool Present, IsDirect;
+            internal CardTile? Tile;
         }
         private sealed class ResizeHandle {
             internal GComponent Graph = null!;
@@ -82,17 +93,21 @@ namespace DirectTargetCast.Features {
         private UIHandCard_Com_Skill? _skillComponent;
         private GComponent? _closeButton;
         private readonly Dictionary<int, GObject> _aimOrigins = new Dictionary<int, GObject>();
-        private readonly Dictionary<int, UIHandCard_Button_Card> _representatives = new Dictionary<int, UIHandCard_Button_Card>();
         private Action? _onClose;
         private bool _waiting;
         private sealed class CardGroup {
             internal UIHandCard_Button_Card Item = null!;
             internal int Count;
             internal string Key = string.Empty;
+            internal string Identity = string.Empty;
+            internal readonly List<int> Guids = new List<int>();
         }
         private readonly List<GObject> _dynamic = new List<GObject>();
+        private readonly List<CardSlot> _cardSlots = new List<CardSlot>();
+        private bool _cardSlotsValid;
+        private long _cardSlotKey;
+        private int _renderedCardPage = -1;
         private GRoot? _owner;
-        private string _signature = string.Empty;
         private string _titleText = string.Empty;
         private float _panelWidth, _panelHeight;
         private Action<UIHandCard_Button_Card>? _onCardSelected;
@@ -140,7 +155,8 @@ namespace DirectTargetCast.Features {
         internal bool Show(NativeContext native, string? targetName,
             IReadOnlyList<UIHandCard_Button_Card> cards, IReadOnlyList<UIHandCard_Button_Card> directCards, bool showSkill,
             Action<UIHandCard_Button_Card> onCardSelected, Action onSkillSelected, Action onClose, Vector2 screenPoint,
-            IReadOnlyList<WorldTargetOption> options, long selectedTarget, Action<long> onTargetSelected) {
+            IReadOnlyList<WorldTargetOption> options, long selectedTarget, Action<long> onTargetSelected,
+            long cardOrderKey) {
             if (native == null || native.Logic == null || cards == null || (cards.Count == 0 && directCards.Count == 0 && !showSkill && options.Count == 0)) {
                 Hide(); return false;
             }
@@ -160,33 +176,27 @@ namespace DirectTargetCast.Features {
                 if (_emptyLabel != null) { _emptyLabel.text = Lang.Get("target_action_no_available"); _emptyLabel.visible = empty; }
                 string title = options.Count > 0 ? Lang.Get("target_action_choose_target") : FormatTargetTitle(targetName);
                 var allGroups = GroupCards(native, visibleCards);
-                // Limit cards per page, leaving room for full-size target portraits and
-                // the skill button on short screens. Keep card hit targets distinct.
-                int pageSize = _owner!.height < 850f ? Columns : Columns * 2;
-                _cardPageCount = Mathf.Max(1, (allGroups.Count + pageSize - 1) / pageSize);
-                _cardPage = Mathf.Clamp(_cardPage, 0, _cardPageCount - 1);
-                var groups = allGroups.GetRange(_cardPage * pageSize, Mathf.Min(pageSize, allGroups.Count - _cardPage * pageSize));
-                string signature = MakeSignature(groups, showSkill);
                 UpdateCardUseCount(native);
-                UpdateExtraControls();
                 _onCardSelected = onCardSelected;
                 _onSkillSelected = onSkillSelected;
                 _onClose = onClose;
                 _waiting = false;
-                bool changed = signature != _signature || !SameRepresentatives(groups) || (showSkill && _skillComponent == null);
-                if (changed) {
-                    ClearDynamic();
-                    long playerId = native.Self?.player?.Id ?? 0L;
-                    foreach (var group in groups) BuildCard(native, group.Item, playerId, group.Count);
-                    if (showSkill) BuildSkillButton(native);
-                    _signature = signature;
+                bool cardsChanged = SyncCardSlots(native, allGroups, directCards, cardOrderKey);
+                bool skillChanged = false;
+                if (showSkill) {
+                    if (_skillComponent != null && _skillComponent.isDisposed) RemoveSkillButton();
+                    if (_skillComponent == null) { BuildSkillButton(native); skillChanged = true; }
+                    SyncSkillButton(native, true);
+                } else if (_skillComponent != null) {
+                    RemoveSkillButton(); skillChanged = true;
                 }
-                if (showSkill) SyncSkillButton(native, showSkill);
+                UpdateExtraControls();
                 if (_titleText != title) {
                     _titleText = title;
                     _title!.text = "[color=#FFFFFF]" + title + "[/color]";
                 }
-                if (changed || choicesChanged || emptyChanged || previousDirectCount != _directCount || previousPages != _cardPageCount || !_positioned || _ownerWidth != _owner!.width || _ownerHeight != _owner.height) Layout();
+                if (cardsChanged || skillChanged || choicesChanged || emptyChanged || previousDirectCount != _directCount ||
+                    previousPages != _cardPageCount || !_positioned || _ownerWidth != _owner!.width || _ownerHeight != _owner.height) Layout();
                 if (!_positioned) PlaceInitially(screenPoint);
                 _root!.alpha = 1f;
                 _root.visible = true;
@@ -537,7 +547,8 @@ namespace DirectTargetCast.Features {
             Vector2 point = Stage.inst.touchPosition;
             foreach (var handle in _handles) if (Targeting.Contains(handle.Graph, point)) return null;
             foreach (var tile in _tiles)
-                if (Targeting.Contains(tile.Hit, point) && !tile.Item.isDisposed && !tile.Item.IsRelease &&
+                if (tile.Root.visible && tile.Hit.touchable && tile.Count > 0 &&
+                    Targeting.Contains(tile.Hit, point) && !tile.Item.isDisposed && !tile.Item.IsRelease &&
                     tile.Item.CardData != null && tile.Item.CardData.Guid == tile.Guid) return tile.Item;
             return null;
         }
@@ -672,28 +683,189 @@ namespace DirectTargetCast.Features {
                 int cost = action != null ? action.GetCostValue(playerId, data) : item._config.Cost;
                 string description = action != null ? action.CardDescription(playerId, data) : string.Empty;
                 // Do not merge a temporary, purified or differently priced card with a normal one.
-                string key = data.CardId + ":" + data.IsTemp + ":" + data.PurifyNum + ":" + cost + ":" + description;
+                string identity = data.CardId + ":" + data.IsTemp + ":" + data.PurifyNum + ":" + cost;
+                string key = identity + ":" + description;
                 if (!byKey.TryGetValue(key, out var group)) {
-                    group = new CardGroup { Item = item, Count = 0, Key = key };
+                    group = new CardGroup { Item = item, Count = 0, Key = key, Identity = identity };
                     byKey.Add(key, group); groups.Add(group);
                 }
                 group.Count++;
+                group.Guids.Add(data.Guid);
             }
             return groups;
         }
 
-        private bool SameRepresentatives(List<CardGroup> groups) {
-            if (_representatives.Count != groups.Count) return false;
-            foreach (var group in groups)
-                if (!_representatives.TryGetValue(group.Item.CardData.Guid, out var item) || !ReferenceEquals(item, group.Item)) return false;
-            return true;
+        // Keep one fixed slot per card group for the lifetime of the current target.
+        // A refresh may reorder the native hand or change a count; existing slots must
+        // keep their position. Completed groups stay as disabled ×0 placeholders so
+        // the remaining cards never slide under the pointer.
+        private bool SyncCardSlots(NativeContext native, List<CardGroup> groups,
+            IReadOnlyList<UIHandCard_Button_Card> directCards, long cardOrderKey) {
+            bool changed = false;
+            if (!_cardSlotsValid || _cardSlotKey != cardOrderKey) {
+                ClearCardTiles();
+                _cardSlots.Clear();
+                _cardSlotsValid = true;
+                _cardSlotKey = cardOrderKey;
+                _cardPage = 0;
+                _renderedCardPage = -1;
+                changed = true;
+            }
+            var directKeys = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var group in GroupCards(native, directCards)) directKeys.Add(group.Key);
+            if (!_directExpanded && RemoveDirectSlots()) changed = true;
+            var currentKeys = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var group in groups) currentKeys.Add(group.Key);
+            foreach (var slot in _cardSlots) slot.Present = false;
+
+            foreach (var group in groups) {
+                bool isDirect = directKeys.Contains(group.Key);
+                CardSlot? slot = null;
+                // Prefer member GUIDs: they survive description/cost changes and a
+                // consumed representative (the remaining copy becomes the new one).
+                foreach (var candidate in _cardSlots) {
+                    if (candidate.Present || candidate.IsDirect != isDirect) continue;
+                    foreach (int guid in group.Guids)
+                        if (candidate.Guids.Contains(guid)) { slot = candidate; break; }
+                    if (slot != null) break;
+                }
+                if (slot == null) {
+                    foreach (var candidate in _cardSlots) {
+                        if (candidate.Present || candidate.IsDirect != isDirect) continue;
+                        if (candidate.Key == group.Key) { slot = candidate; break; }
+                    }
+                }
+                if (slot == null) {
+                    foreach (var candidate in _cardSlots) {
+                        if (candidate.Present || candidate.IsDirect != isDirect) continue;
+                        if (candidate.Identity == group.Identity && !currentKeys.Contains(candidate.Key)) { slot = candidate; break; }
+                    }
+                }
+                if (slot == null) {
+                    slot = new CardSlot { IsDirect = isDirect };
+                    _cardSlots.Add(slot);
+                    changed = true;
+                }
+                slot.Present = true;
+                slot.IsDirect = isDirect;
+                slot.Key = group.Key;
+                slot.Identity = group.Identity;
+                slot.Item = group.Item;
+                slot.Guid = group.Item.CardData.Guid;
+                slot.Count = group.Count;
+                slot.Guids.Clear();
+                slot.Guids.AddRange(group.Guids);
+            }
+
+            var handGuids = new HashSet<int>();
+            if (native.Cards != null) foreach (var item in native.Cards)
+                if (item != null && !item.isDisposed && item.CardData != null) handGuids.Add(item.CardData.Guid);
+            for (int i = _cardSlots.Count - 1; i >= 0; i--) {
+                var slot = _cardSlots[i];
+                if (slot.Present) continue;
+                if (slot.IsDirect && !_directExpanded) { RemoveSlotAt(i); changed = true; continue; }
+                int remaining = 0;
+                foreach (int guid in slot.Guids) if (handGuids.Contains(guid)) remaining++;
+                slot.Count = remaining;
+                if (slot.Tile == null) { RemoveSlotAt(i); changed = true; }
+            }
+
+            // Limit cards per page, leaving room for full-size target portraits and
+            // the skill button on short screens. Keep card hit targets distinct.
+            int pageSize = _owner!.height < 850f ? Columns : Columns * 2;
+            int pageBefore = _cardPage, pagesBefore = _cardPageCount;
+            _cardPageCount = Mathf.Max(1, (_cardSlots.Count + pageSize - 1) / pageSize);
+            _cardPage = Mathf.Clamp(_cardPage, 0, _cardPageCount - 1);
+            if (_cardPage != pageBefore || _cardPageCount != pagesBefore) changed = true;
+            int start = _cardPage * pageSize;
+            int end = Mathf.Min(_cardSlots.Count, start + pageSize);
+            long playerId = native.Self?.player?.Id ?? 0L;
+            _tiles.Clear();
+            for (int i = 0; i < _cardSlots.Count; i++) {
+                var slot = _cardSlots[i];
+                bool inPage = i >= start && i < end;
+                CardTile? tile = slot.Tile;
+                if (tile == null) {
+                    if (!inPage || !slot.Present || slot.Item == null) continue;
+                    tile = BuildCard(native, slot.Item, playerId, slot.Count, slot.Key);
+                    slot.Tile = tile;
+                    changed = true;
+                } else if (slot.Present && slot.Item != null &&
+                    (tile.Item != slot.Item || tile.Guid != slot.Guid || tile.Key != slot.Key)) {
+                    DestroyCardTile(tile);
+                    tile = BuildCard(native, slot.Item, playerId, slot.Count, slot.Key);
+                    slot.Tile = tile;
+                    changed = true;
+                }
+                UpdateTileCount(tile, slot.Count, slot.Present);
+                if (tile.Root.visible != inPage) { tile.Root.visible = inPage; changed = true; }
+                if (inPage) _tiles.Add(tile);
+            }
+            if (_renderedCardPage != _cardPage) { _renderedCardPage = _cardPage; changed = true; }
+            return changed;
         }
 
-        private static string MakeSignature(List<CardGroup> groups, bool showSkill) {
-            var values = new List<string>(groups.Count + 2) { Lang.Code, showSkill ? "skill" : "no-skill" };
-            foreach (var group in groups)
-                values.Add(group.Item.CardData.Guid + ":" + group.Count + ":" + group.Key);
-            return string.Join(";", values);
+        private static void UpdateTileCount(CardTile tile, int count, bool available) {
+            tile.Count = count;
+            if (tile.CountLabel != null) tile.CountLabel.text = "×" + count;
+            tile.Root.alpha = available ? 1f : count <= 0 ? .35f : .55f;
+            tile.Hit.touchable = available;
+            if (!available && tile.Hover) { tile.Hover = false; PaintTile(tile); }
+        }
+
+        private bool RemoveDirectSlots() {
+            bool removed = false;
+            for (int i = _cardSlots.Count - 1; i >= 0; i--) {
+                if (!_cardSlots[i].IsDirect) continue;
+                RemoveSlotAt(i);
+                removed = true;
+            }
+            return removed;
+        }
+
+        private void RemoveSlotAt(int index) {
+            var slot = _cardSlots[index];
+            if (slot.Tile != null) DestroyCardTile(slot.Tile);
+            _cardSlots.RemoveAt(index);
+        }
+
+        private void DestroyCardTile(CardTile tile) {
+            if (_aimOrigins.TryGetValue(tile.Guid, out var origin) && ReferenceEquals(origin, tile.Root))
+                _aimOrigins.Remove(tile.Guid);
+            _tiles.Remove(tile);
+            _dynamic.Remove(tile.Root);
+            if (tile.Root.isDisposed) return;
+            try {
+                if (_root != null && !_root.isDisposed) _root.RemoveChild(tile.Root, true);
+                else tile.Root.Dispose();
+            } catch (Exception) { }
+        }
+
+        private void ClearCardTiles() {
+            for (int i = _dynamic.Count - 1; i >= 0; i--) {
+                var item = _dynamic[i];
+                if (_skillComponent != null && ReferenceEquals(item, _skillComponent)) continue;
+                _dynamic.RemoveAt(i);
+                if (item == null || item.isDisposed) continue;
+                try {
+                    if (_root != null && !_root.isDisposed) _root.RemoveChild(item, true);
+                    else item.Dispose();
+                } catch (Exception) { }
+            }
+            _tiles.Clear();
+            _aimOrigins.Clear();
+            foreach (var slot in _cardSlots) slot.Tile = null;
+        }
+
+        internal void ResetCardLayout() {
+            ClearCardTiles();
+            _cardSlots.Clear();
+            _cardSlotsValid = false;
+            _cardSlotKey = long.MinValue;
+            _renderedCardPage = -1;
+            _cardPage = 0;
+            _cardPageCount = 1;
+            if (_root != null && !_root.isDisposed) UpdateExtraControls();
         }
 
         internal GObject? GetAimOrigin(UIHandCard_Button_Card? card) {
@@ -788,14 +960,10 @@ namespace DirectTargetCast.Features {
 
         internal void AcknowledgeUsedCard(int guid) {
             if (!Visible || !_waiting) return;
-            foreach (var tile in _tiles) {
-                if (tile.Guid != guid || tile.Count <= 0) continue;
-                tile.Count--;
-                if (tile.CountLabel != null) tile.CountLabel.text = "×" + tile.Count;
-                if (tile.Count == 0) { tile.Root.alpha = .35f; tile.Hit.touchable = false; }
-                // Force a rebuild once the game grants another action, even when
-                // the next hand signature happens to match the previous one.
-                _signature = string.Empty;
+            foreach (var slot in _cardSlots) {
+                if (slot.Count <= 0 || !slot.Guids.Contains(guid)) continue;
+                slot.Count--;
+                if (slot.Tile != null) UpdateTileCount(slot.Tile, slot.Count, slot.Count > 0);
                 break;
             }
         }
@@ -811,12 +979,12 @@ namespace DirectTargetCast.Features {
             _directToggle.AddChild(_directLabel);
             _directToggle.onClick.Add((EventCallback0)(() => {
                 if (!Visible || _waiting || InputCaptured || !_hasDirect) return;
-                _directExpanded = !_directExpanded; _cardPage = 0; _signature = string.Empty;
+                _directExpanded = !_directExpanded; _cardPage = 0;
                 UpdateExtraControls(); MarkInputConsume.Consume();
             }));
             root.AddChild(_directToggle);
-            _cardPrev = BuildChoicePagerButton("‹", () => { if (_cardPage > 0) { _cardPage--; _signature = string.Empty; } });
-            _cardNext = BuildChoicePagerButton("›", () => { if (_cardPage + 1 < _cardPageCount) { _cardPage++; _signature = string.Empty; } });
+            _cardPrev = BuildChoicePagerButton("‹", () => { if (_cardPage > 0) _cardPage--; });
+            _cardNext = BuildChoicePagerButton("›", () => { if (_cardPage + 1 < _cardPageCount) _cardPage++; });
             _cardPageLabel = ChoiceText(string.Empty, Color.white, 18, AlignType.Center);
             root.AddChild(_cardPageLabel);
             UpdateExtraControls();
@@ -918,7 +1086,7 @@ namespace DirectTargetCast.Features {
             return true;
         }
 
-        private void BuildCard(NativeContext native, UIHandCard_Button_Card item, long playerId, int count) {
+        private CardTile BuildCard(NativeContext native, UIHandCard_Button_Card item, long playerId, int count, string key) {
             var tile = new GComponent { name = "DirectTargetCast.WorldCard." + item.CardData.Guid, touchable = true, opaque = false };
             var tileBackground = new GGraph { touchable = false };
             tile.AddChild(tileBackground);
@@ -943,7 +1111,7 @@ namespace DirectTargetCast.Features {
             visual.tooltips = string.Empty;
             tile.AddChild(visual);
             var entry = new CardTile { Root = tile, Background = tileBackground, Visual = visual,
-                Item = item, Guid = item.CardData.Guid, Count = count };
+                Item = item, Guid = item.CardData.Guid, Count = count, Key = key };
             {
                 var countBack = new GGraph { touchable = false };
                 countBack.DrawRect(42f, 27f, 1, Border, new Color(.10f, .10f, .12f, .94f));
@@ -967,9 +1135,10 @@ namespace DirectTargetCast.Features {
             hit.onRollOver.Add((EventCallback0)(() => { entry.Hover = true; PaintTile(entry); }));
             hit.onRollOut.Add((EventCallback0)(() => { entry.Hover = false; PaintTile(entry); }));
             tile.AddChild(hit);
-            _tiles.Add(entry); _dynamic.Add(tile);
-            _aimOrigins[entry.Guid] = tile; _representatives[entry.Guid] = item;
+            _dynamic.Add(tile);
+            _aimOrigins[entry.Guid] = tile;
             _root!.AddChild(tile);
+            return entry;
         }
 
         private static void PaintTile(CardTile tile) {
@@ -1056,6 +1225,19 @@ namespace DirectTargetCast.Features {
                 component.btn_Skill.txt_Name.text = sourceButton.txt_Name.text;
         }
 
+        private void RemoveSkillButton() {
+            var component = _skillComponent;
+            _skillComponent = null;
+            _skillButton = null;
+            if (component == null) return;
+            _dynamic.Remove(component);
+            if (component.isDisposed) return;
+            try {
+                if (_root != null && !_root.isDisposed) _root.RemoveChild(component, true);
+                else component.Dispose();
+            } catch (Exception) { }
+        }
+
         private static GComponent? CloneNativeCloseButton() {
             GButton? Clone(GButton? source) {
                 if (source == null || source.isDisposed || string.IsNullOrEmpty(source.resourceURL)) return null;
@@ -1134,7 +1316,6 @@ namespace DirectTargetCast.Features {
         }
 
         private void ClearDynamic() {
-            _signature = string.Empty;
             for (int i = _dynamic.Count - 1; i >= 0; i--) {
                 var item = _dynamic[i];
                 if (item != null && !item.isDisposed) {
@@ -1143,9 +1324,9 @@ namespace DirectTargetCast.Features {
             }
             _dynamic.Clear(); _tiles.Clear();
             _aimOrigins.Clear();
-            _representatives.Clear();
             _skillButton = null;
             _skillComponent = null;
+            foreach (var slot in _cardSlots) slot.Tile = null;
         }
 
         private static void SetTouchableTree(GObject item, bool touchable) {
@@ -1165,7 +1346,7 @@ namespace DirectTargetCast.Features {
             ClearTargetChoices();
             _emptyActions = false;
             _directCount = 0; _directExpanded = false; _cardPage = 0; _cardPageCount = 1;
-            _signature = string.Empty; UpdateExtraControls();
+            UpdateExtraControls();
             if (_emptyLabel != null) _emptyLabel.visible = false;
             _waiting = false;
             EndResize(); EndDrag(); _positioned = false; _hasAnchor = false;
@@ -1179,10 +1360,11 @@ namespace DirectTargetCast.Features {
             _cardPrev = null; _cardNext = null; _cardPageLabel = null;
             _directCount = 0; _directExpanded = false; _cardPage = 0; _cardPageCount = 1;
             ClearDynamic();
+            _cardSlots.Clear(); _cardSlotsValid = false; _cardSlotKey = long.MinValue; _renderedCardPage = -1;
             var root = _root;
             _root = null; _background = null; _buffBackground = null; _glowOuter = null; _glowInner = null;
             _title = null; _owner = null; _closeButton = null; _dragHandle = null; _handles.Clear(); _positioned = false; _hasAnchor = false; _resizing = false; _dragging = false;
-            _signature = string.Empty; _titleText = string.Empty; _panelWidth = 0f; _panelHeight = 0f;
+            _titleText = string.Empty; _panelWidth = 0f; _panelHeight = 0f;
             if (root != null && !root.isDisposed) {
                 try { root.RemoveFromParent(); root.Dispose(); } catch (Exception) { }
             }

@@ -10,13 +10,13 @@ Right-click a monster, player, tile, or a player in the turn-order list to see a
 
 1. In a supported PvE or campaign battle, **right-click** a monster, player or tile during your card action phase.
 2. Right-click a player in the left turn-order list to select them directly. The row uses the game’s native hover highlight. Left-clicking still opens native player information or switches the camera.
-3. When multiple characters occupy a tile, their portraits and names appear at the top of the panel. Player names are blue, monster names are orange-red, and a highlighted border marks the selected target. Use the page arrows when there are more targets. Monster health is displayed beside each name; the selected monster and its information are brought forward. Choose the tile entry when tile-targeted cards are available.
-4. **Left-click** a target in the list to update the available cards and skills. A target with no available actions shows a message; you can still select another target.
+3. When multiple characters occupy a tile, only targets with a currently available action (an effect card, active skill, or direct-use card) are listed, with their portraits and names; a player or monster that the current hand cannot affect is not shown. Player names are blue, monster names are orange-red, and a highlighted border marks the selected target. Use the page arrows when there are more targets. Monster health is displayed beside each name; the selected monster and its information are brought forward. When tile-targeted cards are available and valid character targets are listed, the tile is also available as an entry.
+4. **Left-click** a target in the list to update the available cards and skills. After a card is used, if the current target has no remaining action, the picker switches to another valid target on the same tile; invalid targets are not left in the list.
 5. Left-click a card or **Use Skill** to use it. Right-click another target or turn-order row to switch; click blank space, ×, or press Escape to close.
 
 ## Other features
 
-- Scaled full card previews show art, cost, description and counts for identical cards. The count decreases when the game confirms success; the top of the window shows card uses.
+- Scaled full card previews show art, cost, description and counts for identical cards. The count decreases when the game confirms success. Within one target selection, card groups keep fixed positions for the whole session: hand refreshes/reordering and count changes never move the other cards; a completed group stays in place as a dimmed ×0 placeholder so later cards never slide under the pointer. Switching targets or reopening the picker starts a fresh order. The top of the window shows card uses.
 - Select yourself and expand Direct-use cards to access supported cards that need no target. This section starts collapsed to prevent accidental use.
 - Drag the window's top area to move it, or its edges and corners to resize it. The window follows its map target or stays anchored to the turn-order row.
 - Hover a card to see the native-style cast prompt and estimated damage or healing when applicable.

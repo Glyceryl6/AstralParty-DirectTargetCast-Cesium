@@ -176,10 +176,13 @@ namespace DirectTargetCast.Features {
                     bool showSkill = CanUseWorldSkill(id, out _);
                     var group = CollectWorldTargetIds(id, fromRow, land?.Id);
                     bool anyAction = cards.Count != 0 || showSkill || CollectDirectWorldCards(id).Count != 0;
-                    if (!anyAction) foreach (long candidate in group) {
-                        if (candidate != id && (CollectCharacterTargetCards(candidate).Count != 0 ||
-                            CanUseWorldSkill(candidate, out _) || CollectDirectWorldCards(candidate).Count != 0)) {
-                            anyAction = true; break;
+                    if (!anyAction && !fromRow) {
+                        long replacement = FindValidWorldTarget(group, id);
+                        if (replacement != 0) {
+                            id = replacement;
+                            cards = CollectCharacterTargetCards(id);
+                            showSkill = CanUseWorldSkill(id, out _);
+                            anyAction = true;
                         }
                     }
                     LogWorldClick("actor=" + id + " candidates=" + group.Count + " cards=" + cards.Count + " skill=" + showSkill);
@@ -239,6 +242,28 @@ namespace DirectTargetCast.Features {
         private bool WorldTargetAlive(long id) {
             var target = _native.Logic?.battle.GetPlayerDataById(id);
             return WorldTargetAvailable(id) && target!.Property.HP.Value > 0;
+        }
+
+        // A target is only worth showing when at least one current action can resolve
+        // against it. The native target list (GetTargetPlayers) remains authoritative
+        // for team, life, range and card-specific rules.
+        private bool WorldTargetHasAction(long id) => id != 0 && WorldTargetAvailable(id) &&
+            (CollectCharacterTargetCards(id).Count != 0 || CanUseWorldSkill(id, out _) ||
+                CollectDirectWorldCards(id).Count != 0);
+
+        private bool WorldLandHasAction(UnitLand? land) =>
+            land != null && CollectLandTargetCards(land).Count != 0;
+
+        private long FindValidWorldTarget(IReadOnlyList<long> ids, long exclude) {
+            long fallback = 0;
+            foreach (long candidate in ids) {
+                if (candidate == exclude || !WorldTargetHasAction(candidate)) continue;
+                // Keep the crowded-tile preference for monsters used by the initial pick.
+                if (_native.Logic?.battle.GetPlayerDataById(candidate)?.characterType == CharacterType.Monster)
+                    return candidate;
+                if (fallback == 0) fallback = candidate;
+            }
+            return fallback;
         }
 
         private void OpenWorldSelection(long id, UnitLand? land, Vector2 point,
@@ -382,6 +407,7 @@ namespace DirectTargetCast.Features {
             }
             if (Time.unscaledTime >= _worldNextRefresh) {
                 _worldNextRefresh = Time.unscaledTime + .15f;
+                if (!_worldRetarget) EnsureCurrentWorldTargetHasAction();
                 List<UIHandCard_Button_Card> cards;
                 bool skill;
                 if (_worldRetarget) {
@@ -532,7 +558,7 @@ namespace DirectTargetCast.Features {
             // Keep a valid selected target even if its model is temporarily hidden and a
             // native card (for example a revival card) still allows it.
             if (available && !result.Contains(id) &&
-                (CollectCharacterTargetCards(id).Count != 0 || CanUseWorldSkill(id, out _) || CollectDirectWorldCards(id).Count != 0)) result.Add(id);
+                WorldTargetHasAction(id)) result.Add(id);
             result.Sort();
             return result;
         }
@@ -543,23 +569,59 @@ namespace DirectTargetCast.Features {
 
         private bool HasAlternativeWorldTargets() {
             var ids = CollectWorldTargetIds(_worldTargetCharacterId, _worldFromActionRow, _worldGroupLandId);
-            foreach (long id in ids) if (id != _worldTargetCharacterId) return true;
+            foreach (long id in ids)
+                if (id != _worldTargetCharacterId && WorldTargetHasAction(id)) return true;
             var land = WorldGroupLand();
-            return _worldTargetCharacterId != 0 && land != null && CollectLandTargetCards(land).Count != 0;
+            return _worldTargetCharacterId != 0 && WorldLandHasAction(land);
+        }
+
+        // If the selected target has no remaining action, continue the same picker on
+        // another valid target on that tile instead of showing an empty card list or
+        // leaving an invalid target selected.
+        private bool EnsureCurrentWorldTargetHasAction() {
+            if (_worldRetarget) return true;
+            if (_worldTargetCharacterId != 0) {
+                if (WorldTargetHasAction(_worldTargetCharacterId)) return true;
+                if (_worldFromActionRow) return false;
+                long replacement = FindValidWorldTarget(
+                    CollectWorldTargetIds(_worldTargetCharacterId, false, _worldGroupLandId), _worldTargetCharacterId);
+                if (replacement != 0) {
+                    _worldTargetCharacterId = replacement; _worldTargetLand = null;
+                    return true;
+                }
+                var land = WorldGroupLand();
+                if (WorldLandHasAction(land)) {
+                    _worldTargetCharacterId = 0; _worldTargetLand = land;
+                    return true;
+                }
+                return false;
+            }
+            if (_worldTargetLand != null && WorldLandHasAction(_worldTargetLand)) return true;
+            if (_worldFromActionRow) return false;
+            long target = FindValidWorldTarget(
+                CollectWorldTargetIds(0, false, _worldGroupLandId), 0);
+            if (target != 0) {
+                _worldTargetCharacterId = target; _worldTargetLand = null;
+                return true;
+            }
+            var fallbackLand = _worldTargetLand ?? WorldGroupLand();
+            if (WorldLandHasAction(fallbackLand)) { _worldTargetLand = fallbackLand; return true; }
+            return false;
         }
 
         private List<WorldTargetOption> BuildWorldTargetOptions() {
             var options = new List<WorldTargetOption>();
             if (_worldRetarget) return options;
             foreach (long id in CollectWorldTargetIds(_worldTargetCharacterId, _worldFromActionRow, _worldGroupLandId)) {
+                if (!WorldTargetHasAction(id)) continue;
                 var actor = _native.Logic?.battle.GetPlayerDataById(id);
                 if (actor?.player == null) continue;
                 options.Add(new WorldTargetOption(id, WorldCharacterName(id), actor.player.standingPainting?.ProfilePhoto,
                     actor.characterType == CharacterType.Monster, actor.Property.HP.Value, actor.Property.maxHP));
             }
             var land = WorldGroupLand();
-            if (options.Count != 0 && land != null && (_worldTargetLand != null || CollectLandTargetCards(land).Count != 0))
-                options.Add(new WorldTargetOption(0, LandTargetName(land), null, false, 0, 0));
+            if (options.Count != 0 && WorldLandHasAction(land))
+                options.Add(new WorldTargetOption(0, LandTargetName(land!), null, false, 0, 0));
             return options;
         }
 
@@ -568,8 +630,9 @@ namespace DirectTargetCast.Features {
                 if (!_worldSession || _worldWaiting || _worldRetarget || id == _worldTargetCharacterId ||
                     !_native.Refresh() || !CanWorldInputAct() || _native.Sn != _worldTargetSn) return;
                 var land = id == 0 ? WorldGroupLand() : null;
-                if (id == 0 ? land == null || CollectLandTargetCards(land).Count == 0 :
-                    !CollectWorldTargetIds(_worldTargetCharacterId, _worldFromActionRow, _worldGroupLandId).Contains(id)) return;
+                if (id == 0 ? !WorldLandHasAction(land) :
+                    !CollectWorldTargetIds(_worldTargetCharacterId, _worldFromActionRow, _worldGroupLandId).Contains(id) ||
+                    !WorldTargetHasAction(id)) return;
                 ClearWorldRetargetAim(); _targeting.Clear(); _preview.Hide(); _worldHoverPreview.Hide();
                 _worldTargetCharacterId = id;
                 _worldTargetLand = land;
@@ -590,9 +653,10 @@ namespace DirectTargetCast.Features {
             }
             var options = BuildWorldTargetOptions();
             var directCards = _worldRetarget ? new List<UIHandCard_Button_Card>() : CollectDirectWorldCards(_worldTargetCharacterId);
+            long cardOrderKey = _worldRetarget ? -1L : _worldTargetCharacterId;
             if (!_worldPanel.Show(_native, targetName, cards, directCards, showSkill, OnWorldTargetCardSelected,
                 UseWorldTargetSkill, DismissWorldTargetSelection, _worldTargetAnchor, options,
-                _worldTargetCharacterId, OnWorldTargetOptionSelected))
+                _worldTargetCharacterId, OnWorldTargetOptionSelected, cardOrderKey))
                 throw new InvalidOperationException(Lang.Get("error_world_selection_create"));
             if (_worldTargetCharacterId != 0) _targeting.SetWorldCharacterHover(_native, _worldTargetCharacterId, true, highlightActionRow: true);
             else if (_worldTargetLand != null) _targeting.HighlightLand(_worldTargetLand);
@@ -801,6 +865,7 @@ namespace DirectTargetCast.Features {
             _worldNextRefresh = 0f; _worldReadySince = -1f; _worldTargetAnchor = Vector2.zero;
             ClearWorldRetargetAim();
             _worldPanel.Hide(); _worldHoverPreview.Hide();
+            _worldPanel.ResetCardLayout();
             if (owned) { _targeting.Clear(); _preview.Hide(); ClearBuildingPreview(); }
         }
     }
