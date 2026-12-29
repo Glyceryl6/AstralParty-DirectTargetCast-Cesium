@@ -47,6 +47,20 @@ AstralParty_ModLoader/mods/DirectTargetCast/config.json
 
 额外技能快捷键和快捷卡牌面板已移除，不再提供对应的按键设置。
 
+## 开发：一键构建、打包与部署
+
+项目根目录提供通用脚本 [Publish-Mod.ps1](Publish-Mod.ps1)，复制到任意 Mod 项目根目录即可使用，不需要手动填写 Mod 名称、版本或压缩包路径：
+
+```powershell
+.\Publish-Mod.ps1
+```
+
+脚本默认依次执行 `apcsm build`、`apcsm package`，自动从项目目录中找出属于当前 Mod 的最新压缩包，再用 7-Zip 解压到固定的游戏 mods 目录（默认 `G:\Steam\steamapps\common\Astral Party\8vJXn6CN\AstralParty_ModLoader\mods`）。解压只覆盖包内文件，不会删除已有的 `config.json`。
+
+- 已经手动执行过 `apcsm build` 和 `apcsm package` 时，可只部署：`.\Publish-Mod.ps1 -DeployOnly`
+- 也可分别使用 `-SkipBuild`、`-SkipPackage`。
+- 可用 `-ZipPath` 指定压缩包，或用 `-ModsDir`、`-SevenZipPath` 指定 Mod 目录和 7-Zip 路径。
+
 ## 兼容性说明
 
 - 只在自己的出牌阶段且有可用的卡牌或技能时打开窗口。

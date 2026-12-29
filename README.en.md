@@ -47,6 +47,20 @@ AstralParty_ModLoader/mods/DirectTargetCast/config.json
 
 The additional skill shortcut and the old quick-card panel are no longer available.
 
+## Development: one-command build, package and deploy
+
+The project root includes the reusable script [Publish-Mod.ps1](Publish-Mod.ps1). Copy it to the root of any mod project and run it without filling in a mod name, version or archive path:
+
+```powershell
+.\Publish-Mod.ps1
+```
+
+The script runs `apcsm build`, then `apcsm package`, finds the newest package belonging to the current mod in the project directory, and extracts it with 7-Zip into the fixed game mods directory (default `G:\Steam\steamapps\common\Astral Party\8vJXn6CN\AstralParty_ModLoader\mods`). Extraction only overwrites files in the archive and keeps an existing `config.json`.
+
+- If you already ran `apcsm build` and `apcsm package`, deploy only with `.\Publish-Mod.ps1 -DeployOnly`.
+- `-SkipBuild` and `-SkipPackage` skip individual steps.
+- `-ZipPath` selects a specific archive; `-ModsDir` and `-SevenZipPath` override the mods directory and 7-Zip path.
+
 ## Compatibility
 
 - The panel opens during your own card action phase when an applicable card or skill is available.
