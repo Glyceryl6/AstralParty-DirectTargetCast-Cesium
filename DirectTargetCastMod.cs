@@ -14,7 +14,7 @@ namespace DirectTargetCast {
         private bool _configWarned;
 
         public override string Name => "DirectTargetCast";
-        public override string Version => "1.9.1";
+        public override string Version => "1.9.2";
         public override string Author => "Glyceryl6";
         public override string Description => Lang.Get("mod_description");
 
