@@ -2,7 +2,7 @@
 
 **Version:** 1.9.1
 **Author:** Glyceryl6
-**CesiumLoader SDK:** 4.1.14
+**CesiumLoader SDK:** 4.4.0
 
 Right-click a monster, player, tile, or a player in the turn-order list to see available cards and skills. You can also skip the effect/building card flip animation for yourself and your teammates.
 

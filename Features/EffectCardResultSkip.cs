@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Reflection;
 using Core.Net;
 using CesiumLoader.SDK.Logging;
+using CesiumLoader.SDK.Networking;
 using Cysharp.Threading.Tasks;
 using GameLogic;
 using Google.Protobuf.Collections;
@@ -16,123 +18,144 @@ namespace DirectTargetCast.Features {
     /// still processed by the original CardLogic callback.
     /// </summary>
     internal sealed class EffectCardResultSkip : IDisposable {
-        private const string NativeCallbackName = "OnUseEffectCardS2CServerCallBack";
-
-        private readonly UseEffectCardS2CRPC.OnUseEffectCardS2CServerDelegate _handler;
-        private UseEffectCardS2CRPC? _rpc;
-        private UseEffectCardS2CRPC.OnUseEffectCardS2CServerDelegate? _original;
+        private IDisposable? _subscription;
         private bool _skipSelf;
         private bool _skipTeammates;
         private bool _disposed;
         private bool _warned;
+        private readonly Dictionary<int, ActiveSkip> _activeSkips = new Dictionary<int, ActiveSkip>();
 
-        internal EffectCardResultSkip() {
-            _handler = Handle;
+        private sealed class ActiveSkip {
+            internal SkippedCardCallback Wrapper = null!;
+            internal int Count;
         }
 
         internal void Configure(bool skipSelf, bool skipTeammates) {
             _skipSelf = skipSelf;
             _skipTeammates = skipTeammates;
-            if (!ShouldIntercept) Restore();
+            SyncSubscription();
         }
 
         private bool ShouldIntercept => _skipSelf || _skipTeammates;
 
         internal void Tick() {
-            if (_disposed) return;
-            if (!ShouldIntercept) {
-                Restore();
+            SyncSubscription();
+        }
+
+        private void SyncSubscription() {
+            if (_disposed || !ShouldIntercept) {
+                DisposeSubscription();
+                return;
+            }
+            if (_subscription != null) return;
+            try {
+                // RpcCallbackHub shares one wrapper with other observers/interceptors,
+                // reattaches after NetManager rebuilds RPC, and isolates failures.
+                _subscription = RpcCallbackHub.Intercept<UseEffectCardS2CRPC, UseEffectCardS2C>(
+                    Handle, priority: 0, label: "DirectTargetCast");
+            } catch (Exception ex) {
+                WarnOnce("卡牌快速结算功能暂不可用，已保留原版流程：" + ex.Message);
+            }
+        }
+
+        private void DisposeSubscription() {
+            var subscription = _subscription;
+            _subscription = null;
+            if (subscription == null) return;
+            try { subscription.Dispose(); }
+            catch (Exception) { }
+        }
+
+        private void WarnOnce(string message) {
+            if (_warned) return;
+            _warned = true;
+            SdkLog.Warn("DirectTargetCast", message);
+        }
+
+        private async UniTask Handle(RpcCallbackContext<UseEffectCardS2C> context, Func<UniTask> next) {
+            if (context == null || context.Model == null) {
+                await next();
+                return;
+            }
+            var model = context.Model;
+
+            ActiveSkip? active = TryAcquireSkip(model, context.ErrorId);
+            if (active == null) {
+                await next();
                 return;
             }
 
             try {
-                if (!MonoSingletonProvider<NetManager>.hasInstance) return;
-                var rpc = MonoSingletonProvider<NetManager>.inst.RPC?.UseEffectCardS2C;
-                if (rpc == null) return;
-
-                var current = rpc.OnUseEffectCardS2CServerCallBackAsync;
-                if (ReferenceEquals(current, _handler)) {
-                    _rpc = rpc;
-                    return;
-                }
-
-                // If another mod combined our delegate with its own callback,
-                // unwrap only our entry and keep the other callbacks in the chain.
-                if (current != null && ContainsHandler(current)) {
-                    var unwrapped = Delegate.Remove(current, _handler) as UseEffectCardS2CRPC.OnUseEffectCardS2CServerDelegate;
-                    if (!ReferenceEquals(_rpc, rpc)) Restore();
-                    _rpc = rpc;
-                    if (unwrapped != null) {
-                        _original = unwrapped;
-                        rpc.OnUseEffectCardS2CServerCallBackAsync = _handler;
-                    }
-                    return;
-                }
-
-                // Reattach only when the game has restored its own callback (for
-                // example after reconnect). Do not replace an unrelated mod's delegate.
-                if (current == null || current.Method.DeclaringType != typeof(CardLogic) ||
-                    current.Method.Name != NativeCallbackName)
-                    return;
-
-                if (!ReferenceEquals(_rpc, rpc)) Restore();
-                _rpc = rpc;
-                _original = current;
-                rpc.OnUseEffectCardS2CServerCallBackAsync = _handler;
-            } catch (Exception ex) {
-                Restore();
-                if (!_warned) {
-                    _warned = true;
-                    SdkLog.Warn("DirectTargetCast", "卡牌快速结算功能暂不可用，已保留原版流程：" + ex.Message);
-                }
-            }
-        }
-
-        private UniTask Handle(UseEffectCardS2C model, int errId, bool isDispatch) {
-            var original = _original;
-            if (original == null) return UniTask.CompletedTask;
-
-            if (!TryReplaceCardCallback(model, errId, out var actions, out var originalCard, out var skippedCard))
-                return original(model, errId, isDispatch);
-
-            try {
-                return original(model, errId, isDispatch);
+                await next();
             } finally {
-                if (actions.TryGetValue(model.CardId, out var current) && ReferenceEquals(current, skippedCard))
-                    actions[model.CardId] = originalCard;
+                ReleaseSkip(model.CardId, active);
             }
         }
 
-        private bool TryReplaceCardCallback(
-            UseEffectCardS2C model,
-            int errId,
-            out System.Collections.Generic.Dictionary<int, Card> actions,
-            out Card originalCard,
-            out SkippedCardCallback skippedCard) {
-            actions = null!;
-            originalCard = null!;
-            skippedCard = null!;
-
+        private ActiveSkip? TryAcquireSkip(UseEffectCardS2C model, int errId) {
             try {
-                if (!ShouldSkipResult(model, errId)) return false;
-                if (!SimpleSingletonProvider<GameLogicManager>.hasInstance) return false;
+                if (!ShouldSkipResult(model, errId)) return null;
+                if (!SimpleSingletonProvider<GameLogicManager>.hasInstance) return null;
                 var cardLogic = SimpleSingletonProvider<GameLogicManager>.inst.card;
                 if (cardLogic == null || !cardLogic.cardActions.TryGetValue(model.CardId, out var card) ||
-                    card == null || card.Config == null || !SupportsResultSkip(card))
-                    return false;
+                    card == null || card.Config == null)
+                    return null;
 
-                actions = cardLogic.cardActions;
-                originalCard = card;
-                skippedCard = new SkippedCardCallback(card);
-                actions[model.CardId] = skippedCard;
-                return true;
+                // Overlapping results for the same card (for example two players
+                // using the same card quickly) share one wrapper. Restore the
+                // real original only after the last in-flight callback finishes.
+                if (card is SkippedCardCallback existingWrapper) {
+                    if (_activeSkips.TryGetValue(model.CardId, out var existing) &&
+                        ReferenceEquals(existing.Wrapper, existingWrapper)) {
+                        existing.Count++;
+                        return existing;
+                    }
+                    var adopted = new ActiveSkip { Wrapper = existingWrapper, Count = 1 };
+                    _activeSkips[model.CardId] = adopted;
+                    return adopted;
+                }
+
+                if (!SupportsResultSkip(card)) return null;
+                var wrapper = new SkippedCardCallback(card);
+                cardLogic.cardActions[model.CardId] = wrapper;
+                var active = new ActiveSkip { Wrapper = wrapper, Count = 1 };
+                _activeSkips[model.CardId] = active;
+                return active;
             } catch (Exception ex) {
                 if (!_warned) {
                     _warned = true;
                     SdkLog.Warn("DirectTargetCast", "无法临时跳过卡牌展示，已保留原版流程：" + ex.Message);
                 }
-                return false;
+                return null;
             }
+        }
+
+        private void ReleaseSkip(int cardId, ActiveSkip active) {
+            try {
+                if (!_activeSkips.TryGetValue(cardId, out var existing) || !ReferenceEquals(existing, active))
+                    return;
+                active.Count--;
+                if (active.Count > 0) return;
+                _activeSkips.Remove(cardId);
+                RestoreWrapper(cardId, active.Wrapper);
+            } catch (Exception) { }
+        }
+
+        private static void RestoreWrapper(int cardId, SkippedCardCallback wrapper) {
+            try {
+                if (!SimpleSingletonProvider<GameLogicManager>.hasInstance) return;
+                var cardLogic = SimpleSingletonProvider<GameLogicManager>.inst.card;
+                if (cardLogic == null) return;
+                if (cardLogic.cardActions.TryGetValue(cardId, out var current) &&
+                    ReferenceEquals(current, wrapper))
+                    cardLogic.cardActions[cardId] = wrapper.OriginalCard;
+            } catch (Exception) { }
+        }
+
+        private void RestoreAllWrappers() {
+            foreach (var active in _activeSkips.Values)
+                RestoreWrapper(active.Wrapper.CardId, active.Wrapper);
+            _activeSkips.Clear();
         }
 
         private static bool SupportsResultSkip(Card card) {
@@ -163,43 +186,23 @@ namespace DirectTargetCast.Features {
             return _skipTeammates && actor.player.TeamId == viewer.player.TeamId;
         }
 
-        private bool ContainsHandler(UseEffectCardS2CRPC.OnUseEffectCardS2CServerDelegate callback) {
-            foreach (var item in callback.GetInvocationList())
-                if (Equals(item, _handler)) return true;
-            return false;
-        }
-
-        private void Restore() {
-            var rpc = _rpc;
-            bool detached = false;
-            if (rpc != null) {
-                var current = rpc.OnUseEffectCardS2CServerCallBackAsync;
-                if (ReferenceEquals(current, _handler)) {
-                    rpc.OnUseEffectCardS2CServerCallBackAsync = _original;
-                    detached = true;
-                } else if (current != null && ContainsHandler(current)) {
-                    var remaining = Delegate.Remove(current, _handler) as UseEffectCardS2CRPC.OnUseEffectCardS2CServerDelegate;
-                    rpc.OnUseEffectCardS2CServerCallBackAsync = remaining ?? _original;
-                    detached = true;
-                }
-            }
-            _rpc = null;
-            if (detached) _original = null;
-        }
-
         public void Dispose() {
             if (_disposed) return;
             _disposed = true;
             _skipSelf = false;
             _skipTeammates = false;
-            Restore();
+            DisposeSubscription();
+            RestoreAllWrappers();
         }
 
         private sealed class SkippedCardCallback : Card {
             private static readonly FieldInfo? UsingCardConfig = typeof(CardWindow).GetField("_UsingCardConfig", BindingFlags.Instance | BindingFlags.NonPublic);
             private readonly bool _restoreWalkDirections;
+            internal readonly Card OriginalCard;
+            internal int CardId => cardId;
 
             internal SkippedCardCallback(Card source) {
+                OriginalCard = source;
                 config = source.Config;
                 cardId = config.Id;
                 // These two cards perform movement-state cleanup after the stock
